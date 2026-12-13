@@ -2,9 +2,9 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.5.0 — Deterministic Run Control (development preview)
+## v0.5.1 — Local Execution Security (development preview)
 
-Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
+Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. Local login, revocable sessions and role-based task permissions are available. No AI execution, remote server monitoring or production deployment is implemented yet.
 
 ### Run locally
 
@@ -16,6 +16,8 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q
+# First run only: create a local account (interactive password prompt)
+python -m nexus.auth set-user admin --role admin
 python -m uvicorn nexus.app:app --host 127.0.0.1 --port 8000
 ```
 
@@ -29,9 +31,13 @@ See [task orchestration](docs/TASKS.md) for the local SQLite store, approval wor
 
 See [run control](docs/RUNS.md) for the execution boundary, schema migration and remaining prerequisites.
 
+See [local authentication](docs/AUTH.md) for role permissions, account setup, session security and database migration. Back up existing data before upgrade.
+
 ### Docker (optional)
 ```sh
 docker compose up --build -d
+# First run only: provision the local account
+docker compose exec nexus python -m nexus.auth set-user admin --role admin
 docker compose logs -f
 ```
 

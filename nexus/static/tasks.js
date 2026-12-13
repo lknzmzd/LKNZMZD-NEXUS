@@ -8,6 +8,10 @@
   const detail = el("task-detail");
   let offset = 0, selected = null, busy = false;
   const limit = 20;
+  const permitted = action => window.nexusRole === "admin" ||
+    (window.nexusRole === "operator" && ["create","request","start","cancel","close"].includes(action)) ||
+    (window.nexusRole === "reviewer" && ["approve","cancel"].includes(action));
+  form.hidden = !permitted("create");
   const text = (tag, value, cls) => {
     const n = document.createElement(tag); n.textContent = value;
     if (cls) n.className = cls;
@@ -42,7 +46,7 @@
     detail.replaceChildren(text("h3", t.title), text("p", t.status.replaceAll("_"," "), "state"),
       text("p", t.description || "No description"),
       text("p", "Proposed limits: " + t.max_tokens + " tokens · " + t.max_seconds + " seconds · " + t.max_cost_cents + " USD cents. Not spent or enforced by a worker.", "muted"));
-    const actions = t.status === "pending_approval" ? ["approve","cancel"] : t.status === "approved" ? ["close","cancel"] : [];
+    const actions = (t.status === "pending_approval" ? ["approve","cancel"] : t.status === "approved" ? ["close","cancel"] : []).filter(permitted);
     if (actions.length) {
       const note = document.createElement("textarea");
       note.maxLength = 500; note.placeholder = "Required operator note"; note.setAttribute("aria-label","Operator note");
@@ -63,7 +67,7 @@
     }
     await loadRun(t);
     detail.append(text("h3","Audit trail"));
-    for (const event of data.audit) detail.append(text("p", event.created_at + " · " + event.action + " → " + event.to_status + (event.note ? " · " + event.note : ""), "audit-event"));
+    for (const event of data.audit) detail.append(text("p", event.created_at + " · " + event.actor + " · " + event.action + " → " + event.to_status + (event.note ? " · " + event.note : ""), "audit-event"));
   }
   async function loadRun(task) {
     const path = "/api/tasks/" + encodeURIComponent(task.id) + "/run";
@@ -74,11 +78,11 @@
     if (r) {
       detail.append(text("p",r.status.replaceAll("_"," "), "state"));
       if (r.result) detail.append(text("pre",JSON.stringify(r.result,null,2)));
-      for (const event of data.events) detail.append(text("p",event.created_at + " · " + event.action + " → " + event.status + " · " + event.note,"audit-event"));
+      for (const event of data.events) detail.append(text("p",event.created_at + " · " + event.actor + " · " + event.action + " → " + event.status + " · " + event.note,"audit-event"));
     }
-    const actions = !r && task.status === "approved" ? ["request"] :
+    const actions = (!r && task.status === "approved" ? ["request"] :
       r?.status === "pending_approval" ? ["approve","cancel"] :
-      r?.status === "ready" ? ["start","cancel"] : r?.status === "running" ? ["cancel"] : [];
+      r?.status === "ready" ? ["start","cancel"] : r?.status === "running" ? ["cancel"] : []).filter(permitted);
     if (!actions.length) return;
     const note = document.createElement("textarea");
     note.maxLength=500; note.placeholder="Required run decision note"; note.setAttribute("aria-label","Run decision note");
@@ -124,6 +128,6 @@
       const option = text("option",project.name); option.value=project.repository; selection.append(option);
     }
     await loadList();
-    el("task-submit").disabled = false;
+    el("task-submit").disabled = !permitted("create");
   });
 })();

@@ -1,6 +1,6 @@
 # Local runtime monitoring — v0.3.0
 
-GET /api/server/metrics samples only the environment running NEXUS. No network host discovery, remote access, shell commands, Docker socket or privileged mounts are used. The existing loopback-only launch is required; the API is unauthenticated.
+GET /api/server/metrics samples only the environment running NEXUS. No network host discovery, remote access, shell commands, Docker socket or privileged mounts are used. The existing loopback-only launch is required; the API requires local login since v0.5.1.
 
 Native Windows/Linux/macOS: psutil reports OS-visible CPU (100 ms sample), memory (total minus available), filesystem containing the application, system uptime and NEXUS process RSS/uptime. Virtual machines and other restricted environments may expose virtualized rather than physical resources. No hostname, username, process listing, serial number or IP is collected.
 

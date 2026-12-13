@@ -32,9 +32,9 @@ class RunControl:
         self.store, self.allowed = store, frozenset(allowed)
         self.wall, self.clock = wall, clock
 
-    def event(self, conn, run_id, action, status, note=""):
-        conn.execute("INSERT INTO run_events(run_id,action,status,note,created_at) VALUES(?,?,?,?,?)",
-                     (run_id, action, status, note, timestamp()))
+    def event(self, conn, run_id, action, status, note="", actor="system:fixed_checker"):
+        conn.execute("INSERT INTO run_events(run_id,action,status,note,created_at,actor) VALUES(?,?,?,?,?,?)",
+                     (run_id, action, status, note, timestamp(), actor))
 
     def recover(self, conn):
         rows = conn.execute("SELECT id FROM runs WHERE status='running' AND deadline<=?", (self.wall(),)).fetchall()
@@ -69,7 +69,7 @@ class RunControl:
             self.recover(conn)
             return self.current(conn, task_id)
 
-    def request(self, task_id, operation, note):
+    def request(self, task_id, operation, note, actor="local_operator_unverified"):
         if operation != OPERATION:
             raise TaskError("invalid_operation")
         with self.store.transaction() as conn:
@@ -82,10 +82,10 @@ class RunControl:
             run_id, now = str(uuid4()), timestamp()
             conn.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?)",
                          (run_id, task_id, operation, "pending_approval", None, None, now, now))
-            self.event(conn, run_id, "request", "pending_approval", note)
+            self.event(conn, run_id, "request", "pending_approval", note, actor)
             return self.current(conn, task_id)
 
-    def transition(self, task_id, action, note):
+    def transition(self, task_id, action, note, actor="local_operator_unverified"):
         with self.store.transaction() as conn:
             self.recover(conn)
             task = self.task(conn, task_id)
@@ -100,10 +100,10 @@ class RunControl:
                 raise TaskError("invalid_transition")
             conn.execute("UPDATE runs SET status=?,deadline=NULL,updated_at=? WHERE id=?",
                          (target, timestamp(), row["id"]))
-            self.event(conn, row["id"], action, target, note)
+            self.event(conn, row["id"], action, target, note, actor)
             return self.current(conn, task_id)
 
-    def start(self, task_id, note):
+    def start(self, task_id, note, actor="local_operator_unverified"):
         with self.store.transaction() as conn:
             self.recover(conn)
             task = self.task(conn, task_id)
@@ -119,7 +119,7 @@ class RunControl:
             deadline = self.wall() + budget
             conn.execute("UPDATE runs SET status='running',deadline=?,updated_at=? WHERE id=?",
                          (deadline, timestamp(), run_id))
-            self.event(conn, run_id, "start", "running", note)
+            self.event(conn, run_id, "start", "running", note, actor)
         started = self.clock()
         try:
             if len(plan["title"]) > 120 or len(plan["description"]) > 4000:

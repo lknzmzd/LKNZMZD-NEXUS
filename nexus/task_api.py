@@ -1,4 +1,4 @@
-"""Loopback-only task preview API. No authenticated user identity yet."""
+"""Authenticated, loopback-only task preview API."""
 import os
 import sqlite3
 from pathlib import Path
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from nexus.tasks import ROLES, TaskError, TaskStore
 from nexus.runs import RunControl
+from nexus.auth import Principal, protect_write
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
@@ -44,20 +45,6 @@ class RunAction(BaseModel):
     note: Note
 
 
-def protect_write(request: Request):
-    # Browsers cannot send this custom header cross-origin without a successful CORS preflight.
-    # No CORS middleware is enabled. Reject foreign Origin and Fetch Metadata as well.
-    if request.headers.get("x-nexus-local") != "1":
-        raise HTTPException(403, "Local write header required")
-    origin = request.headers.get("origin")
-    if origin is not None and origin != "http://" + request.headers.get("host", ""):
-        raise HTTPException(403, "Cross-origin write denied")
-    if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
-        raise HTTPException(403, "Cross-site write denied")
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-        raise HTTPException(415, "JSON required")
-
-
 def default_store():
     return TaskStore(Path(os.getenv("NEXUS_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))) / "tasks.sqlite3")
 
@@ -73,8 +60,8 @@ def run(operation):
         raise HTTPException(503, "Task storage unavailable") from None
 
 
-def task_router(allowed, store):
-    router = APIRouter(prefix="/api")
+def task_router(allowed, store, require):
+    router = APIRouter(prefix="/api", dependencies=[Depends(require)])
     controls = RunControl(store, allowed)
 
     @router.get("/agents")
@@ -86,31 +73,35 @@ def task_router(allowed, store):
         return run(lambda: store.list(limit, offset))
 
     @router.post("/tasks", status_code=201, dependencies=[Depends(protect_write)])
-    def create(data: TaskInput):
+    def create(data: TaskInput, principal: Principal = Depends(require)):
+        principal.permit("create")
         if data.repository not in allowed:
             raise HTTPException(400, "Repository is not allowlisted")
-        return run(lambda: store.create(data.model_dump()))
+        return run(lambda: store.create(data.model_dump(), principal.actor))
 
     @router.get("/tasks/{task_id}")
     def detail(task_id: UUID):
         return run(lambda: store.get(str(task_id)))
 
     @router.post("/tasks/{task_id}/transition", dependencies=[Depends(protect_write)])
-    def transition(task_id: UUID, data: TransitionInput):
-        return run(lambda: store.transition(str(task_id), data.action, data.note))
+    def transition(task_id: UUID, data: TransitionInput, principal: Principal = Depends(require)):
+        principal.permit(data.action)
+        return run(lambda: store.transition(str(task_id), data.action, data.note, principal.actor))
 
     @router.get("/tasks/{task_id}/run")
     def run_detail(task_id: UUID):
         return run(lambda: controls.detail(str(task_id)))
 
     @router.post("/tasks/{task_id}/run", status_code=201, dependencies=[Depends(protect_write)])
-    def request_run(task_id: UUID, data: RunRequest):
-        return run(lambda: controls.request(str(task_id), data.operation, data.note))
+    def request_run(task_id: UUID, data: RunRequest, principal: Principal = Depends(require)):
+        principal.permit("request")
+        return run(lambda: controls.request(str(task_id), data.operation, data.note, principal.actor))
 
     @router.post("/tasks/{task_id}/run/transition", dependencies=[Depends(protect_write)])
-    def run_transition(task_id: UUID, data: RunAction):
+    def run_transition(task_id: UUID, data: RunAction, principal: Principal = Depends(require)):
+        principal.permit(data.action)
         if data.action == "start":
-            return run(lambda: controls.start(str(task_id), data.note))
-        return run(lambda: controls.transition(str(task_id), data.action, data.note))
+            return run(lambda: controls.start(str(task_id), data.note, principal.actor))
+        return run(lambda: controls.transition(str(task_id), data.action, data.note, principal.actor))
 
     return router

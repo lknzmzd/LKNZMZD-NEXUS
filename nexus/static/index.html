@@ -5,23 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LKNZMZD NEXUS | Engineering Command Centre</title>
 <link rel="stylesheet" href="/static/style.css">
-<script src="/static/dashboard.js" defer></script>
-<script src="/static/monitor.js" defer></script>
-<script src="/static/tasks.js" defer></script>
+<script src="/static/auth.js" defer></script>
 </head>
 <body>
 <header><div class="brand">LKNZMZD <span>NEXUS</span></div><div class="tag">LOCAL DEVELOPMENT PREVIEW · AI EXECUTION DISABLED</div></header>
-<main>
+<section id="login-panel" class="login-panel" hidden><h1>NEXUS operator access</h1><p class="muted">Local account required. Provision it from the terminal; no public registration.</p><form id="login-form" class="task-form" method="post"><label>Username<input name="username" autocomplete="username" required maxlength="32"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button type="submit">Sign in</button></form><p id="login-status" role="status" class="muted"></p></section>
+<main id="workspace" hidden><div class="heading"><span id="session-user"></span><button id="logout" type="button">Sign out</button></div><p id="session-status" role="status" class="muted"></p>
 <section class="hero"><p class="eyebrow">ENGINEERING COMMAND CENTRE</p><h1>One platform.<br><span>Connected intelligence.</span></h1><p>Live project intelligence and the foundation for controlled engineering automation.</p></section>
 <section class="metrics" aria-label="Platform status">
 <article><p>APPLICATION HEALTH</p><strong id="health" role="status">Checking…</strong><small>Application endpoint only</small></article>
 <article><p>REGISTERED PROJECTS</p><strong id="count">—</strong><small>Approved public repositories</small></article>
-<article><p>VERSION</p><strong id="version">—</strong><small>Run control</small></article>
+<article><p>VERSION</p><strong id="version">—</strong><small>Authenticated run control</small></article>
 </section>
 <section class="panel"><div class="heading"><h2>Local server intelligence</h2><button id="server-refresh" type="button">Refresh metrics</button></div><p id="server-status" class="muted" role="status">Sampling local runtime…</p><div id="server-metrics" class="server-grid"></div><p class="muted">This is the machine running NEXUS, not a remote server connection. Auto-refresh every six seconds while visible.</p></section>
 <section class="panel"><div class="heading"><h2>GitHub intelligence</h2><button id="refresh" type="button">Refresh</button></div><p class="muted">Public, read-only repository snapshots. Up to five recent items per section; not totals. Refresh respects the server cache.</p><div id="projects" aria-live="polite">Loading…</div></section>
 <section class="panel"><div class="heading"><h2>Agent operations / task control</h2><button id="task-refresh" type="button">Refresh tasks</button></div><p class="muted">Persistent local plans, separate run approvals and deterministic metadata checks. No AI or remote execution. Do not enter sensitive data.</p><div id="agent-roles" class="muted"></div><p id="task-status" class="muted" role="status">Loading task store…</p>
 <form id="task-form" class="task-form"><label>Title<input name="title" required maxlength="120"></label><label>Repository<select name="repository" id="task-repository" required></select></label><label class="task-wide">Description<textarea name="description" maxlength="4000"></textarea></label><label>Max tokens<input name="max_tokens" type="number" min="1" max="100000" value="10000" required></label><label>Max seconds<input name="max_seconds" type="number" min="1" max="1800" value="300" required></label><label>Max cost (USD cents)<input name="max_cost_cents" type="number" min="0" max="500" value="100" required></label><button id="task-submit" type="submit" disabled>Create plan</button></form>
 <div class="task-layout"><div><h3>Engineering tasks</h3><div id="task-list"></div><div class="task-actions"><button id="task-prev" type="button" disabled>Previous</button><small id="task-page"></small><button id="task-next" type="button" disabled>Next</button></div></div><div id="task-detail"><p class="muted">Select a task to review its plan and audit history.</p></div></div></section>
-</main><footer>LKNZMZD NEXUS / Run Control</footer>
+</main><footer>LKNZMZD NEXUS / Execution Security</footer>
 </body></html>

@@ -69,7 +69,11 @@ class TaskStore:
                 )""")
                 conn.execute("CREATE INDEX run_events_run ON run_events(run_id,seq)")
                 conn.execute("PRAGMA user_version=2")
-            elif version != 2:
+                version = 2
+            if version == 2:
+                conn.execute("ALTER TABLE run_events ADD COLUMN actor TEXT NOT NULL DEFAULT 'local_operator_unverified'")
+                conn.execute("PRAGMA user_version=3")
+            elif version != 3:
                 raise TaskError("unsupported_schema")
             yield conn
             conn.commit()
@@ -79,12 +83,12 @@ class TaskStore:
         finally:
             conn.close()
 
-    def audit(self, conn, task_id, action, previous, status, note, now):
+    def audit(self, conn, task_id, action, previous, status, note, now, actor):
         conn.execute("""INSERT INTO audit(task_id,action,from_status,to_status,note,actor,created_at)
                      VALUES(?,?,?,?,?,?,?)""",
-                     (task_id, action, previous, status, note, "local_operator_unverified", now))
+                     (task_id, action, previous, status, note, actor, now))
 
-    def create(self, data):
+    def create(self, data, actor="local_operator_unverified"):
         with self.transaction() as conn:
             if conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] >= MAX_TASKS:
                 raise TaskError("capacity_reached")
@@ -93,7 +97,7 @@ class TaskStore:
                          (task_id, data["title"], data["description"], data["repository"],
                           data["max_tokens"], data["max_seconds"], data["max_cost_cents"],
                           "pending_approval", now, now))
-            self.audit(conn, task_id, "create", None, "pending_approval", "", now)
+            self.audit(conn, task_id, "create", None, "pending_approval", "", now, actor)
             return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
 
     def list(self, limit, offset):
@@ -111,7 +115,7 @@ class TaskStore:
             events = conn.execute("SELECT * FROM audit WHERE task_id=? ORDER BY seq", (task_id,))
             return {"task": dict(task), "audit": [dict(row) for row in events], "execution": "disabled"}
 
-    def transition(self, task_id, action, note):
+    def transition(self, task_id, action, note, actor="local_operator_unverified"):
         if action not in TRANSITIONS:
             raise TaskError("invalid_transition")
         allowed, target = TRANSITIONS[action]
@@ -127,8 +131,8 @@ class TaskStore:
                 raise TaskError("active_run")
             if active and action == "cancel":
                 conn.execute("UPDATE runs SET status='cancelled',updated_at=?,deadline=NULL WHERE id=?", (now, active["id"]))
-                conn.execute("INSERT INTO run_events(run_id,action,status,note,created_at) VALUES(?,?,?,?,?)",
-                             (active["id"], "task_cancelled", "cancelled", "Parent task cancelled", now))
+                conn.execute("INSERT INTO run_events(run_id,action,status,note,created_at,actor) VALUES(?,?,?,?,?,?)",
+                             (active["id"], "task_cancelled", "cancelled", "Parent task cancelled", now, actor))
             conn.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?", (target, now, task_id))
-            self.audit(conn, task_id, action, task["status"], target, note, now)
+            self.audit(conn, task_id, action, task["status"], target, note, now, actor)
             return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())

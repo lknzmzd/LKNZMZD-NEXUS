@@ -7,7 +7,8 @@
 | 0.3 | Server visibility | Loopback-only local metrics, container scope, no arbitrary commands; remote authenticated monitoring deferred |
 | 0.4 | Agent orchestration | Durable local plans, validated proposed budget limits, explicit approvals, transactional audit; worker enforcement deferred |
 | 0.5 | Run-control foundation | Separate approvals, durable deterministic metadata check, recovery; actual sandbox and issue-to-PR execution deferred |
-| 0.5.x | Execution security and sandbox | Authenticated operator, isolated disposable worker, hard budgets, scoped credentials, one approved issue to a tested PR |
+| 0.5.1 | Local execution security | CLI-provisioned accounts, revocable sessions, role permissions, authenticated audit |
+| 0.5.2+ | Execution isolation | Disposable worker, hard budgets, independent approval, scoped credentials, one approved issue to a tested PR |
 | 0.6 | Independent review | Evidence-based review, security gates, no self-approval |
 | 0.7 | Project memory | Provenance, retention and deletion controls |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |
