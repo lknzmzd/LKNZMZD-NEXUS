@@ -7,7 +7,7 @@ client = TestClient(app)
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.2.0"}
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.3.0"}
 
 
 def test_registry():
@@ -24,7 +24,7 @@ def test_dashboard():
     response = client.get("/")
     assert response.status_code == 200
     assert "LKNZMZD NEXUS" in response.text
-    for path in ("/static/style.css", "/static/dashboard.js"):
+    for path in ("/static/style.css", "/static/dashboard.js", "/static/monitor.js"):
         assert client.get(path).status_code == 200
 
 
@@ -36,3 +36,13 @@ def test_mutations_disabled():
 
 def test_unknown_repository_rejected():
     assert client.get("/api/github/other/private").status_code == 404
+
+
+def test_local_metrics_api():
+    response = client.get("/api/server/metrics")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope"] in ("container", "os_visible")
+    assert set(data["metrics"]) == {"cpu", "memory", "disk", "uptime", "process"}
+    assert data["sampled_at"]
+    assert client.post("/api/server/metrics").status_code == 405

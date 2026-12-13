@@ -1,6 +1,6 @@
 # Architecture
 
-v0.1 is intentionally a small modular monolith: browser -> FastAPI -> read-only bundled registry. Health describes the application only.
+v0.3 remains a small modular monolith: browser -> FastAPI -> read-only bundled registry, allowlisted public GitHub REST client and local runtime monitor. Health describes the application only. Local metrics are independent of GitHub and never connect to remote hosts.
 
 Target topology: authenticated web control plane -> persisted job queue -> isolated developer/reviewer workers -> scoped GitHub integration -> human-approved pull requests. A separate deployment identity receives approved artifacts. Production hosts must not run arbitrary PR code.
 

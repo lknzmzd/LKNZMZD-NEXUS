@@ -8,10 +8,13 @@ from fastapi.staticfiles import StaticFiles
 
 from nexus import __version__
 from nexus.github import GitHubIntelligence
+from nexus.monitor import LocalMonitor
 
 ROOT = Path(__file__).resolve().parent
 PROJECTS = json.loads((ROOT / "projects.json").read_text(encoding="utf-8"))
 github = GitHubIntelligence([p["repository"] for p in PROJECTS], os.getenv("NEXUS_GITHUB_TOKEN", ""))
+
+monitor = LocalMonitor()
 
 app = FastAPI(title="LKNZMZD NEXUS", version=__version__)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -38,3 +41,8 @@ def github_project(owner: str, repository: str):
     if repo not in github.allowed:
         raise HTTPException(status_code=404, detail="Repository is not allowlisted")
     return github.snapshot(repo)
+
+
+@app.get("/api/server/metrics")
+def server_metrics():
+    return monitor.snapshot()

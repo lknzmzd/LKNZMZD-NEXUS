@@ -2,9 +2,9 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.2.0 — GitHub Intelligence (development preview)
+## v0.3.0 — Server Intelligence (development preview)
 
-Read-only command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
+Read-only command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
 
 ### Run locally
 
@@ -19,9 +19,11 @@ python -m pytest -q
 python -m uvicorn nexus.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. API: /api/health, /api/projects and /api/github/{owner}/{repository}.
+Open http://127.0.0.1:8000. API: /api/health, /api/projects /api/github/{owner}/{repository} and /api/server/metrics.
 
 GitHub snapshots work without credentials. See [GitHub configuration and limitations](docs/GITHUB.md) for caching, preview bounds and optional read-only token configuration.
+
+See [local monitoring](docs/MONITORING.md) for native vs container scope and limitations.
 
 ### Docker (optional)
 ```sh
