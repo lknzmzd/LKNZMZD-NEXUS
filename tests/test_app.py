@@ -1,0 +1,33 @@
+from fastapi.testclient import TestClient
+from nexus.app import app
+
+client = TestClient(app)
+
+
+def test_health():
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.1.0"}
+
+
+def test_registry():
+    response = client.get("/api/projects")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "static_registry"
+    repos = [project["repository"] for project in data["projects"]]
+    assert len(repos) == len(set(repos))
+    assert "lknzmzd/LKNZMZD-NEXUS" in repos
+
+
+def test_dashboard():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "LKNZMZD NEXUS" in response.text
+    for path in ("/static/style.css", "/static/dashboard.js"):
+        assert client.get(path).status_code == 200
+
+
+def test_mutations_disabled():
+    assert client.post("/api/projects", json={}).status_code == 405
+    assert client.post("/api/agents/execute", json={}).status_code == 404

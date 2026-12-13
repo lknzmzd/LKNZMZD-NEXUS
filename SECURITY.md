@@ -1,0 +1,7 @@
+# Security policy
+
+Development preview only. Run on localhost. No authentication is implemented yet.
+
+Never put secrets, private logs, employer data, production host details or runtime credentials in Git. Report suspected security issues privately to the repository owner via GitHub rather than posting sensitive details publicly.
+
+Future release gates: scoped credentials, authentication and authorization, isolated workers, human-approved production changes, secret scanning, dependency review, audit logs, recovery tests, and documented data retention. No self-hosted runner on a production host.

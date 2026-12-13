@@ -1,0 +1,17 @@
+[
+  {
+    "name": "LKNZMZD NEXUS",
+    "repository": "lknzmzd/LKNZMZD-NEXUS",
+    "category": "Engineering platform"
+  },
+  {
+    "name": "LKNZMZD JARVIS",
+    "repository": "lknzmzd/LKNZMZD-JARVIS",
+    "category": "AI interface"
+  },
+  {
+    "name": "LKNZMZD DOCKLINE",
+    "repository": "lknzmzd/LKNZMZD-DOCKLINE",
+    "category": "Game development"
+  }
+]

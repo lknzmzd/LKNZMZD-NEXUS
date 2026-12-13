@@ -2,6 +2,32 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-Development repository. No production credentials, private operational data or secrets belong in Git.
+## v0.1.0 — Core Foundation (development preview)
 
-Initial milestone: v0.1.0 Core Foundation.
+A read-only command centre with a live application health endpoint and a static registry of public projects. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
+
+### Run locally
+
+Requires Python 3.12.
+
+```sh
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q
+python -m uvicorn nexus.app:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000. API: /api/health and /api/projects.
+
+### Docker (optional)
+```sh
+docker compose up --build -d
+docker compose logs -f
+```
+
+Docker binds to loopback only. Do not expose this development preview to the internet. Use a separate deployment with authentication, TLS, backups and resource limits before production.
+
+### Development
+GitHub is the source of truth. See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [agent instructions](AGENTS.md). CI must pass before merging subsequent changes. No secrets, employer data or production credentials belong in this public repository.
