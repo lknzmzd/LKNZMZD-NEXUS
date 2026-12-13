@@ -9,3 +9,5 @@ Schema v2 migrates the existing v1 SQLite database transactionally. Run state an
 API: GET/POST /api/tasks/{uuid}/run; POST /api/tasks/{uuid}/run/transition (approve, start, cancel). Writes retain the local JSON/custom-header and origin protections. Keep the application loopback-only. See [local authentication](AUTH.md) for identity and permissions. No tamper-proof audit is provided. Back up the database while the app is stopped before upgrading; old v0.4 code rejects schema v2.
 
 Before real AI/code execution: strengthen identity and enforce independent approvals, a separately isolated disposable worker with restricted filesystem/network and secrets, hard resource limits, independent validation, and narrowly scoped GitHub access. A successful deterministic check does not imply code correctness or permission to deploy.
+
+ v0.5.2 introduces a separate Linux container prototype, not a replacement for the existing in-process run. See [sandbox](SANDBOX.md). No task approval automatically invokes Docker.

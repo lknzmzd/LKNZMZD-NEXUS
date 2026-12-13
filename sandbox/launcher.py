@@ -1,0 +1,217 @@
+"""Trusted Linux operator/CI launcher. Never expose this to the NEXUS web API."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import selectors
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from time import monotonic
+from uuid import uuid4
+
+from sandbox.check import MAX_INPUT, MAX_OUTPUT, MEMORY, PIDS, NANO_CPUS, PROBE_KEYS, decode_plan, result_for, validate_plan
+
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
+
+
+class SandboxFailure(Exception):
+    pass
+
+
+def bounded_command(argv, *, payload=b"", timeout=15, cap=65536, env=None):
+    """Linux-only bounded pipe reader. Kill the client on failure; caller must remove the container."""
+    if sys.platform != "linux":
+        raise SandboxFailure("linux_required")
+    deadline = monotonic() + timeout
+    with tempfile.TemporaryFile() as input_file:
+        input_file.write(payload)
+        input_file.seek(0)
+        try:
+            proc = subprocess.Popen(argv, stdin=input_file, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, env=env, shell=False)
+        except OSError:
+            raise SandboxFailure("docker_client_unavailable") from None
+        output = bytearray()
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(proc.stdout, selectors.EVENT_READ)
+                while True:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0 or not selector.select(remaining):
+                        raise SandboxFailure("timeout")
+                    chunk = os.read(proc.stdout.fileno(), min(4096, cap + 1 - len(output)))
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                    if len(output) > cap:
+                        raise SandboxFailure("output_limit")
+            try:
+                code = proc.wait(timeout=max(0.001, deadline - monotonic()))
+            except subprocess.TimeoutExpired:
+                raise SandboxFailure("timeout") from None
+            if code != 0:
+                raise SandboxFailure("nonzero_exit")
+            return bytes(output)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    raise SandboxFailure("client_cleanup_unverified") from None
+            proc.stdout.close()
+
+
+def create_args(name, image):
+    if not IMAGE_ID.fullmatch(image):
+        raise SandboxFailure("immutable_image_id_required")
+    if not re.fullmatch(r"nexus-check-[0-9a-f]{32}", name):
+        raise SandboxFailure("invalid_container_name")
+    return ["create", "--name", name, "--label", "com.lknzmzd.nexus.prototype=true",
+            "--interactive", "--pull=never", "--network=none", "--read-only",
+            "--user=10001:10001", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+            "--memory=" + str(MEMORY), "--memory-swap=" + str(MEMORY),
+            "--cpus=0.5", "--pids-limit=" + str(PIDS), "--cgroupns=private",
+            "--ipc=none", "--log-driver=none", "--ulimit=nofile=64:64", "--ulimit=core=0:0",
+            "--entrypoint=/usr/local/bin/python", image, "-I", "-B", "/worker/check.py"]
+
+
+def verify_config(data, image):
+    try:
+        item, = data
+        host, config = item["HostConfig"], item["Config"]
+        good = (
+            item["Image"] == image and config["User"] == "10001:10001"
+            and config["Entrypoint"] == ["/usr/local/bin/python"]
+            and config["Cmd"] == ["-I", "-B", "/worker/check.py"]
+            and host["NetworkMode"] == "none" and host["ReadonlyRootfs"] is True
+            and host["Privileged"] is False and not host.get("Binds")
+            and not item.get("Mounts") and not host.get("Devices")
+            and not host.get("DeviceRequests") and not host.get("VolumesFrom")
+            and not host.get("PortBindings") and not host.get("CapAdd")
+            and "ALL" in [str(x).upper() for x in host["CapDrop"]]
+            and any(s in ("no-new-privileges:true", "no-new-privileges=true") for s in host["SecurityOpt"])
+            and not any("unconfined" in s for s in host["SecurityOpt"])
+            and host["Memory"] == MEMORY and host["MemorySwap"] == MEMORY
+            and host["NanoCpus"] == NANO_CPUS and host["PidsLimit"] == PIDS
+            and host["CgroupnsMode"] == "private" and host["IpcMode"] == "none"
+            and host.get("PidMode") in ("", "private", None)
+            and host["LogConfig"]["Type"] == "none"
+            and host["RestartPolicy"]["Name"] in ("", "no")
+            and not host.get("AutoRemove")
+        )
+    except (KeyError, ValueError, TypeError, AttributeError):
+        good = False
+    if not good:
+        raise SandboxFailure("container_policy_mismatch")
+
+
+def verify_output(raw, plan):
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        if set(data) != {"result", "probes"} or data["result"] != result_for(plan):
+            raise ValueError()
+        if set(data["probes"]) != PROBE_KEYS or not all(v is True for v in data["probes"].values()):
+            raise ValueError()
+        return data
+    except (ValueError, KeyError, TypeError, AttributeError, UnicodeError):
+        raise SandboxFailure("worker_evidence_invalid") from None
+
+
+def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
+    """Run only on a trusted disposable Linux worker host, not production."""
+    validate_plan(plan)
+    if type(timeout) is not int or not 1 <= timeout <= 30:
+        raise SandboxFailure("invalid_timeout")
+    payload = json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(payload) > MAX_INPUT:
+        raise SandboxFailure("input_limit")
+    name = "nexus-check-" + uuid4().hex
+    args = create_args(name, image)
+    if sys.platform != "linux":
+        raise SandboxFailure("linux_required")
+    try:
+        # Explicit local Unix socket only; ignore DOCKER_HOST/CONTEXT and host credentials.
+        path = Path(socket_path)
+        if not path.is_absolute() or not stat.S_ISSOCK(path.stat().st_mode):
+            raise SandboxFailure("local_socket_required")
+    except OSError:
+        raise SandboxFailure("local_socket_required") from None
+    docker = shutil.which("docker")
+    if not docker:
+        raise SandboxFailure("docker_client_unavailable")
+    env = {"PATH": os.defpath, "LANG": "C.UTF-8"}
+    with tempfile.TemporaryDirectory(prefix="nexus-docker-") as config:
+        prefix = [docker, "--config", config, "--host", "unix://" + str(path)]
+        def call(arguments, **kwargs):
+            return bounded_command(prefix + arguments, env=env, **kwargs)
+        info = call(["info", "--format", "{{.OSType}} {{.CgroupVersion}} {{.CgroupDriver}}"]).decode().strip()
+        fields = info.split()
+        if len(fields) != 3 or fields[:2] != ["linux", "2"] or fields[2] == "none":
+            raise SandboxFailure("cgroup_v2_required")
+        report = {"status": "failed", "image_id": image, "cleanup": "unverified"}
+        created = False
+        attempted = False
+        try:
+            attempted = True
+            cid = call(args).decode().strip()
+            if not re.fullmatch(r"[a-f0-9]{64}", cid):
+                raise SandboxFailure("container_id_invalid")
+            created = True
+            verify_config(json.loads(call(["container", "inspect", name])), image)
+            evidence = verify_output(call(["start", "--attach", "--interactive", name],
+                                          payload=payload, timeout=timeout, cap=MAX_OUTPUT), plan)
+            report.update(status="passed", evidence=evidence)
+        except SandboxFailure as error:
+            report["error"] = str(error)
+        except (ValueError, UnicodeError):
+            report["error"] = "invalid_runtime_response"
+        finally:
+            if attempted:
+                removed = False
+                try:
+                    call(["container", "rm", "--force", name], timeout=10)
+                    removed = True
+                except SandboxFailure:
+                    pass
+                try:
+                    remaining = call(["container", "ls", "--all", "--filter", "name=^/" + name + "$",
+                                      "--format", "{{.Names}}"], timeout=10).decode().strip()
+                    # A timed-out create may still be in flight on the daemon: never certify that case.
+                    if created and removed and not remaining:
+                        report["cleanup"] = "verified_absent"
+                    else:
+                        report["status"] = "failed"
+                        report["error"] = "cleanup_unverified"
+                except (SandboxFailure, UnicodeError):
+                    report["status"] = "failed"
+                    report["error"] = "cleanup_unverified"
+        if report["status"] != "passed":
+            report.pop("evidence", None)
+        return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the fixed worker on a disposable Linux host only")
+    parser.add_argument("--image-id", required=True, help="Reviewed locally built image ID (sha256:...)")
+    parser.add_argument("--timeout", type=int, default=10)
+    parser.add_argument("--socket", default="/var/run/docker.sock")
+    parser.add_argument("--acknowledge-disposable-host", action="store_true", required=True)
+    args = parser.parse_args()
+    try:
+        plan = decode_plan(sys.stdin.buffer.read(MAX_INPUT + 1))
+        report = run_check(args.image_id, plan, timeout=args.timeout, socket_path=args.socket)
+    except SandboxFailure as error:
+        report = {"status": "failed", "error": str(error), "cleanup": "not_started"}
+    except (ValueError, UnicodeError, OSError):
+        report = {"status": "failed", "error": "input_or_runtime_unavailable", "cleanup": "not_started"}
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
