@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nexus.task_api import task_router
+from nexus.auth import Principal
 from nexus.tasks import TaskStore, TaskError
 from nexus.runs import RunControl
 
@@ -17,7 +18,7 @@ HEADERS = {"X-Nexus-Local": "1"}
 def setup(tmp_path):
     store = TaskStore(tmp_path / "tasks.sqlite3")
     app = FastAPI()
-    app.include_router(task_router({REPO}, store))
+    app.include_router(task_router({REPO}, store, lambda: Principal("testadmin", "admin")))
     return store, TestClient(app, base_url="http://127.0.0.1:8000")
 
 
@@ -133,7 +134,7 @@ def test_schema_v1_upgrade_preserves_tasks(setup):
     assert store.get(task_id)["task"]["id"] == task_id
     assert RunControl(store, {REPO}).detail(task_id)["run"] is None
     with sqlite3.connect(store.path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_cancel_during_check_cannot_be_overwritten(setup, monkeypatch):

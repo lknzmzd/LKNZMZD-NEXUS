@@ -1,5 +1,13 @@
 from fastapi.testclient import TestClient
-from nexus.app import app
+import pytest
+from nexus.app import app, auth
+from nexus.auth import Principal
+
+
+@pytest.fixture(autouse=True)
+def authenticated(monkeypatch):
+    monkeypatch.setitem(app.dependency_overrides, auth.require, lambda: Principal("testadmin", "admin"))
+
 
 client = TestClient(app, base_url="http://127.0.0.1:8000")
 
@@ -7,7 +15,7 @@ client = TestClient(app, base_url="http://127.0.0.1:8000")
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.5.0"}
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.5.1"}
 
 
 def test_registry():
@@ -24,7 +32,7 @@ def test_dashboard():
     response = client.get("/")
     assert response.status_code == 200
     assert "LKNZMZD NEXUS" in response.text
-    for path in ("/static/style.css", "/static/dashboard.js", "/static/monitor.js", "/static/tasks.js"):
+    for path in ("/static/style.css", "/static/dashboard.js", "/static/monitor.js", "/static/tasks.js", "/static/auth.js"):
         assert client.get(path).status_code == 200
 
 

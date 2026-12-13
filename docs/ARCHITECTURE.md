@@ -9,3 +9,5 @@ Planned PostgreSQL for state and audit records, Redis for jobs if needed, React/
 Trust boundaries: browser / API, control plane / execution sandbox, GitHub / deployment, public source / private runtime data. No cross-project credentials or employer telemetry. 
 
  v0.5 adds an explicit, separately approved deterministic plan-check run with durable state and events in SQLite schema v2. The checker receives bounded data only; it is not an OS sandbox. Real provider calls, code execution and GitHub writes remain disabled.
+
+ v0.5.1 adds local authenticated API access, CLI-managed accounts, revocable hashed-token sessions, role gates, and actor attribution. The local HTTP control plane is not production-ready.

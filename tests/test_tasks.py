@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from nexus.task_api import task_router
+from nexus.auth import Principal
 from nexus.tasks import TaskStore, TaskError
 
 REPO = "lknzmzd/LKNZMZD-NEXUS"
@@ -19,7 +20,7 @@ def store(tmp_path):
 @pytest.fixture
 def client(store):
     app = FastAPI()
-    app.include_router(task_router({REPO}, store))
+    app.include_router(task_router({REPO}, store, lambda: Principal("testadmin", "admin")))
     return TestClient(app, base_url="http://127.0.0.1:8000")
 
 
@@ -80,7 +81,7 @@ def test_concurrent_transition_atomic(client, store):
 def test_schema_and_unsupported_version(client, store):
     create(client)
     with sqlite3.connect(store.path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         conn.execute("PRAGMA user_version=99")
     assert client.get("/api/tasks").status_code == 503
 
@@ -89,7 +90,7 @@ def test_storage_failure_is_sanitized(tmp_path):
     path = tmp_path / "not_a_directory"
     path.write_text("test")
     app = FastAPI()
-    app.include_router(task_router({REPO}, TaskStore(path / "private.sqlite3")))
+    app.include_router(task_router({REPO}, TaskStore(path / "private.sqlite3"), lambda: Principal("testadmin", "admin")))
     result = TestClient(app).get("/api/tasks")
     assert result.status_code == 503
     assert result.json() == {"detail":"Task storage unavailable"}
