@@ -80,7 +80,7 @@ def test_concurrent_transition_atomic(client, store):
 def test_schema_and_unsupported_version(client, store):
     create(client)
     with sqlite3.connect(store.path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
         conn.execute("PRAGMA user_version=99")
     assert client.get("/api/tasks").status_code == 503
 

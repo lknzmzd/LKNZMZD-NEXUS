@@ -61,13 +61,47 @@
       }
       detail.append(note, controls);
     }
+    await loadRun(t);
     detail.append(text("h3","Audit trail"));
     for (const event of data.audit) detail.append(text("p", event.created_at + " · " + event.action + " → " + event.to_status + (event.note ? " · " + event.note : ""), "audit-event"));
+  }
+  async function loadRun(task) {
+    const path = "/api/tasks/" + encodeURIComponent(task.id) + "/run";
+    const data = await api(path);
+    detail.append(text("h3","Deterministic run control"),
+      text("p","Fixed metadata check only. No AI, code execution or GitHub writes.", "muted"));
+    const r = data.run;
+    if (r) {
+      detail.append(text("p",r.status.replaceAll("_"," "), "state"));
+      if (r.result) detail.append(text("pre",JSON.stringify(r.result,null,2)));
+      for (const event of data.events) detail.append(text("p",event.created_at + " · " + event.action + " → " + event.status + " · " + event.note,"audit-event"));
+    }
+    const actions = !r && task.status === "approved" ? ["request"] :
+      r?.status === "pending_approval" ? ["approve","cancel"] :
+      r?.status === "ready" ? ["start","cancel"] : r?.status === "running" ? ["cancel"] : [];
+    if (!actions.length) return;
+    const note = document.createElement("textarea");
+    note.maxLength=500; note.placeholder="Required run decision note"; note.setAttribute("aria-label","Run decision note");
+    const buttons = document.createElement("div"); buttons.className="task-actions";
+    for (const action of actions) {
+      const button=text("button", {request:"Request plan check",approve:"Approve run",start:"Start fixed check",cancel:"Cancel run"}[action]);
+      button.type="button";
+      button.addEventListener("click", () => {
+        if (!note.value.trim()) {status.textContent="Enter a run decision note."; return;}
+        guard(async () => {
+          if (action === "request") await api(path,{operation:"plan_check",note:note.value.trim()});
+          else await api(path+"/transition",{action,note:note.value.trim()});
+          await loadList(); await loadDetail(task.id);
+        });
+      });
+      buttons.append(button);
+    }
+    detail.append(note,buttons);
   }
   async function guard(fn) {
     if (busy) return;
     busy = true;
-    try { await fn(); status.textContent = "Local task store ready. Execution disabled."; }
+    try { await fn(); status.textContent = "Local task store ready. AI execution disabled; fixed plan check available."; }
     catch (error) { status.textContent = error.message + ". Refresh to check current state."; }
     finally { busy = false; }
   }

@@ -7,3 +7,5 @@ Target topology: authenticated web control plane -> persisted job queue -> isola
 Planned PostgreSQL for state and audit records, Redis for jobs if needed, React/TypeScript for complex UI, separate provider adapters for models. These are proposed, not installed. Start with a simple dependency footprint and migrate when needed.
 
 Trust boundaries: browser / API, control plane / execution sandbox, GitHub / deployment, public source / private runtime data. No cross-project credentials or employer telemetry. 
+
+ v0.5 adds an explicit, separately approved deterministic plan-check run with durable state and events in SQLite schema v2. The checker receives bounded data only; it is not an OS sandbox. Real provider calls, code execution and GitHub writes remain disabled.

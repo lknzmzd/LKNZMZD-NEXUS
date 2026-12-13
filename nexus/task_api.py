@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from nexus.tasks import ROLES, TaskError, TaskStore
+from nexus.runs import RunControl
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
@@ -28,6 +29,18 @@ class TaskInput(BaseModel):
 class TransitionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["approve", "cancel", "close"]
+    note: Note
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["plan_check"]
+    note: Note
+
+
+class RunAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["approve", "cancel", "start"]
     note: Note
 
 
@@ -54,7 +67,7 @@ def run(operation):
         return operation()
     except TaskError as error:
         status = {"not_found": 404, "invalid_transition": 409, "capacity_reached": 409,
-                  "unsupported_schema": 503}.get(error.code, 400)
+                  "unsupported_schema": 503, "active_run": 409, "run_exists": 409}.get(error.code, 400)
         raise HTTPException(status, error.code) from None
     except (sqlite3.Error, OSError):
         raise HTTPException(503, "Task storage unavailable") from None
@@ -62,10 +75,11 @@ def run(operation):
 
 def task_router(allowed, store):
     router = APIRouter(prefix="/api")
+    controls = RunControl(store, allowed)
 
     @router.get("/agents")
     def agents():
-        return {"execution": "disabled", "roles": ROLES}
+        return {"execution": "disabled", "roles": ROLES, "local_runner": "deterministic_plan_check"}
 
     @router.get("/tasks")
     def tasks(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=500)):
@@ -84,5 +98,19 @@ def task_router(allowed, store):
     @router.post("/tasks/{task_id}/transition", dependencies=[Depends(protect_write)])
     def transition(task_id: UUID, data: TransitionInput):
         return run(lambda: store.transition(str(task_id), data.action, data.note))
+
+    @router.get("/tasks/{task_id}/run")
+    def run_detail(task_id: UUID):
+        return run(lambda: controls.detail(str(task_id)))
+
+    @router.post("/tasks/{task_id}/run", status_code=201, dependencies=[Depends(protect_write)])
+    def request_run(task_id: UUID, data: RunRequest):
+        return run(lambda: controls.request(str(task_id), data.operation, data.note))
+
+    @router.post("/tasks/{task_id}/run/transition", dependencies=[Depends(protect_write)])
+    def run_transition(task_id: UUID, data: RunAction):
+        if data.action == "start":
+            return run(lambda: controls.start(str(task_id), data.note))
+        return run(lambda: controls.transition(str(task_id), data.action, data.note))
 
     return router
