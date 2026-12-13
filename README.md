@@ -2,9 +2,9 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.4.0 — Agent Orchestration Foundation (development preview)
+## v0.5.0 — Deterministic Run Control (development preview)
 
-Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
+Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
 
 ### Run locally
 
@@ -26,6 +26,8 @@ GitHub snapshots work without credentials. See [GitHub configuration and limitat
 See [local monitoring](docs/MONITORING.md) for native vs container scope and limitations.
 
 See [task orchestration](docs/TASKS.md) for the local SQLite store, approval workflow, budget limits and security boundaries.
+
+See [run control](docs/RUNS.md) for the execution boundary, schema migration and remaining prerequisites.
 
 ### Docker (optional)
 ```sh

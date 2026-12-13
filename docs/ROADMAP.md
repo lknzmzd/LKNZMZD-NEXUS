@@ -6,7 +6,8 @@
 | 0.2 | GitHub integration | Public allowlist, optional scoped read-only token, rate limits, tests |
 | 0.3 | Server visibility | Loopback-only local metrics, container scope, no arbitrary commands; remote authenticated monitoring deferred |
 | 0.4 | Agent orchestration | Durable local plans, validated proposed budget limits, explicit approvals, transactional audit; worker enforcement deferred |
-| 0.5 | Isolated development | One approved issue to a tested PR in a sandbox |
+| 0.5 | Run-control foundation | Separate approvals, durable deterministic metadata check, recovery; actual sandbox and issue-to-PR execution deferred |
+| 0.5.x | Execution security and sandbox | Authenticated operator, isolated disposable worker, hard budgets, scoped credentials, one approved issue to a tested PR |
 | 0.6 | Independent review | Evidence-based review, security gates, no self-approval |
 | 0.7 | Project memory | Provenance, retention and deletion controls |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |

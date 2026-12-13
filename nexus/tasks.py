@@ -55,7 +55,21 @@ class TaskStore:
                 )""")
                 conn.execute("CREATE INDEX IF NOT EXISTS audit_task ON audit(task_id, seq)")
                 conn.execute("PRAGMA user_version=1")
-            elif version != 1:
+                version = 1
+            if version == 1:
+                conn.execute("""CREATE TABLE runs (
+                    id TEXT PRIMARY KEY, task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
+                    operation TEXT NOT NULL CHECK(operation='plan_check'),
+                    status TEXT NOT NULL CHECK(status IN ('pending_approval','ready','running','succeeded','failed','cancelled')),
+                    deadline REAL, result TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                )""")
+                conn.execute("""CREATE TABLE run_events (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES runs(id),
+                    action TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL
+                )""")
+                conn.execute("CREATE INDEX run_events_run ON run_events(run_id,seq)")
+                conn.execute("PRAGMA user_version=2")
+            elif version != 2:
                 raise TaskError("unsupported_schema")
             yield conn
             conn.commit()
@@ -108,6 +122,13 @@ class TaskStore:
             if task["status"] not in allowed:
                 raise TaskError("invalid_transition")
             now = timestamp()
+            active = conn.execute("SELECT id FROM runs WHERE task_id=? AND status IN ('pending_approval','ready','running')", (task_id,)).fetchone()
+            if active and action == "close":
+                raise TaskError("active_run")
+            if active and action == "cancel":
+                conn.execute("UPDATE runs SET status='cancelled',updated_at=?,deadline=NULL WHERE id=?", (now, active["id"]))
+                conn.execute("INSERT INTO run_events(run_id,action,status,note,created_at) VALUES(?,?,?,?,?)",
+                             (active["id"], "task_cancelled", "cancelled", "Parent task cancelled", now))
             conn.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?", (target, now, task_id))
             self.audit(conn, task_id, action, task["status"], target, note, now)
             return dict(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
