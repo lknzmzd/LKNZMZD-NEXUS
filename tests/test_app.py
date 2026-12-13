@@ -7,7 +7,7 @@ client = TestClient(app)
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.1.0"}
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.2.0"}
 
 
 def test_registry():
@@ -31,3 +31,8 @@ def test_dashboard():
 def test_mutations_disabled():
     assert client.post("/api/projects", json={}).status_code == 405
     assert client.post("/api/agents/execute", json={}).status_code == 404
+    assert client.post("/api/github/lknzmzd/LKNZMZD-NEXUS").status_code == 405
+
+
+def test_unknown_repository_rejected():
+    assert client.get("/api/github/other/private").status_code == 404

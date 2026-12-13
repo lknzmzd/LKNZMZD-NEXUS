@@ -2,9 +2,9 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.1.0 — Core Foundation (development preview)
+## v0.2.0 — GitHub Intelligence (development preview)
 
-A read-only command centre with a live application health endpoint and a static registry of public projects. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
+Read-only command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. No AI execution, remote server monitoring, authentication or production deployment is implemented yet.
 
 ### Run locally
 
@@ -19,7 +19,9 @@ python -m pytest -q
 python -m uvicorn nexus.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. API: /api/health and /api/projects.
+Open http://127.0.0.1:8000. API: /api/health, /api/projects and /api/github/{owner}/{repository}.
+
+GitHub snapshots work without credentials. See [GitHub configuration and limitations](docs/GITHUB.md) for caching, preview bounds and optional read-only token configuration.
 
 ### Docker (optional)
 ```sh
