@@ -1,6 +1,6 @@
 # Architecture
 
-v0.3 remains a small modular monolith: browser -> FastAPI -> read-only bundled registry, allowlisted public GitHub REST client and local runtime monitor. Health describes the application only. Local metrics are independent of GitHub and never connect to remote hosts.
+v0.4 remains a small modular monolith: browser -> FastAPI -> read-only bundled registry, allowlisted public GitHub REST client and local runtime monitor. Health describes the application only. Local metrics are independent of GitHub and never connect to remote hosts. A local SQLite control plane persists task plans and transactional audit events. Approved plans do not execute. Trusted host and same-origin write checks mitigate browser attacks; full identity and authorization remain deferred.
 
 Target topology: authenticated web control plane -> persisted job queue -> isolated developer/reviewer workers -> scoped GitHub integration -> human-approved pull requests. A separate deployment identity receives approved artifacts. Production hosts must not run arbitrary PR code.
 

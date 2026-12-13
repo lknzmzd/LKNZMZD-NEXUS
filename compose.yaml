@@ -3,6 +3,9 @@ services:
     build: .
     environment:
       NEXUS_RUNTIME: container
+      NEXUS_DATA_DIR: /app/data
+    volumes:
+      - nexus_data:/app/data
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
@@ -20,3 +23,6 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+volumes:
+  nexus_data:
