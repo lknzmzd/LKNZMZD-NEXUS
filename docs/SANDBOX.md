@@ -8,20 +8,20 @@ The worker accepts a strictly validated bounded plan object over stdin and emits
 
 ## Controls
 
-- Dedicated minimal build contexts exclude repository files and runtime databases. Worker image has only the fixed checker added to a Python base. CI resolves the base tag to a digest at build time and uses the resulting immutable local image ID. This is recorded per run, not a globally pinned/reproducible base image. No package installation inside worker image.
+- Dedicated minimal build contexts exclude repository files and runtime databases. Worker image has only the fixed checker added to a Python base. The base digest observed in the initial successful CI run is pinned in sandbox/base-image.txt. CI pulls that digest and uses the resulting immutable local image ID. Base updates require explicit review; this alone is not a reproducible build or signed provenance. No package installation inside worker image.
 - Linux/cgroup v2 required. Non-root UID/GID 10001, all capabilities dropped, no-new-privileges, default seccomp filter, no network except loopback, read-only root filesystem, no host mounts, no Docker socket, no published ports, private cgroup namespace and no IPC sharing.
 - 0.5 CPU quota, 64 MiB memory, no additional swap, 32 PIDs, 64 file descriptors, no core dumps. Inspect configured policy before start; worker verifies effective cgroup/namespace settings and fails closed if a probe is missing or false. No claims of host-wide resource isolation.
 - Fixed bounded input (20,000 bytes), output (4,096 bytes), no task text in process arguments or evidence, clean Docker client environment, explicit local Unix socket, no remote DOCKER_HOST, no automatic pull at execution. The worker does not receive the host environment.
-- Timeout 1–30 seconds (default 10) applies to attached execution, not Docker startup/inspection/cleanup. Output overflow or timeout kills the client and force-removes the named container. Verify absence after removal; uncertain cleanup fails closed. Daemon outage or a timed-out create can leave an orphan; dedicated CI checks for and removes labelled leftovers and fails the job. No claim of guaranteed cleanup under daemon failure.
-- CI tests intentionally induce timeout, output overflow and memory failure with a **separate fault-injection image**. Never use that image as an actual worker. No paid calls, no AI tokens.
+- Timeout 1–30 seconds (default 10), further capped by the plan's max_seconds, applies to attached execution, not Docker startup/inspection/cleanup. Output overflow or timeout kills the client and force-removes the named container. Verify absence after removal; uncertain cleanup fails closed. Daemon outage or a timed-out create can leave an orphan; dedicated CI checks for and removes labelled leftovers and fails the job. No claim of guaranteed cleanup under daemon failure.
+- CI tests intentionally induce timeout, output overflow and out-of-memory termination (confirmed using Docker State.OOMKilled and exit code 137) with a **separate fault-injection image**. Never use that image as an actual worker. No paid calls, no AI tokens.
 
 ## Run on a disposable Linux test VM only
 
 Python 3.12, Docker Engine with cgroup v2 and enforced resource limits, access to a local Docker socket. No NEXUS server credentials or private repositories on the VM. Rootless Docker is a future deployment evaluation, not a verified requirement on the current runner.
 
 ```sh
-docker pull python:3.12-slim
-base=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+base=$(cat sandbox/base-image.txt)
+docker pull "$base"
 docker build --network=none --build-arg "BASE_IMAGE=$base" --iidfile /tmp/nexus-worker-id sandbox
 printf '%s' '{"title":"Verify plan","description":"Example","max_tokens":100,"max_seconds":30,"max_cost_cents":0}' | python -m sandbox.launcher --image-id "$(cat /tmp/nexus-worker-id)" --acknowledge-disposable-host
 ```

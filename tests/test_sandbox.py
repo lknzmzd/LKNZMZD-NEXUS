@@ -40,13 +40,15 @@ def config():
              "HostConfig": {"NetworkMode":"none","ReadonlyRootfs":True,"Privileged":False,"CapDrop":["ALL"],
                             "SecurityOpt":["no-new-privileges:true"],"Memory":MEMORY,"MemorySwap":MEMORY,
                             "NanoCpus":NANO_CPUS,"PidsLimit":PIDS,"CgroupnsMode":"private","IpcMode":"none",
-                            "LogConfig":{"Type":"none"},"RestartPolicy":{"Name":"no"}}}]
+                            "LogConfig":{"Type":"none"},"RestartPolicy":{"Name":"no"},
+                            "Ulimits":[{"Name":"nofile","Soft":64,"Hard":64},{"Name":"core","Soft":0,"Hard":0}]}}]
 
 
 @pytest.mark.parametrize("key,value", [("NetworkMode","host"),("Privileged",True),("ReadonlyRootfs",False),
                                       ("Memory",0),("MemorySwap",0),("NanoCpus",0),("PidsLimit",0),
                                       ("Binds",["/host:/host"]),("PidMode","host"),("SecurityOpt",["seccomp=unconfined"]),
-                                      ("CapAdd",["SYS_ADMIN"]),("PortBindings",{"80/tcp":[]})])
+                                      ("CapAdd",["SYS_ADMIN"]),("PortBindings",{"80/tcp":[]}),("Ulimits",[]),
+                                      ("OomKillDisable",True),("PublishAllPorts",True),("Tmpfs",{"/tmp":"rw"})])
 def test_config_drift_rejected(key,value):
     data = config()
     verify_config(data, IMAGE)
@@ -62,6 +64,10 @@ def test_evidence_is_required():
     with pytest.raises(SandboxFailure):
         verify_output(json.dumps(data).encode(), PLAN)
     data["probes"]["cpu_quota"] = 1
+    with pytest.raises(SandboxFailure):
+        verify_output(json.dumps(data).encode(), PLAN)
+    data["probes"]["cpu_quota"] = True
+    data["result"]["model_tokens_used"] = False
     with pytest.raises(SandboxFailure):
         verify_output(json.dumps(data).encode(), PLAN)
 

@@ -23,10 +23,10 @@ The existing authenticated local API gates task/run transitions but performs onl
 | Host file/credential access | narrow build contexts, no mounts, clean environment, no daemon socket in container | inspect config and runtime probes; trusted image required |
 | Network exfiltration | network none | inspect and interface probe; no arbitrary code currently |
 | Privilege escalation | nonroot, no capabilities, no-new-privileges, seccomp | runtime probes; shared kernel remains attack surface |
-| CPU/RAM/process exhaustion | quota, memory/swap and PID caps | cgroup probes; real memory fault; no aggregate scheduling yet |
+| CPU/RAM/process exhaustion | quota, memory/swap and PID caps | cgroup probes; actual OOMKilled status; no aggregate scheduling yet |
 | Output flooding or hanging | bounded pipe reader, time accounting, forced removal | real output and timeout faults; daemon failure may leave orphan |
 | Forged result | schema and expected result validation | not remote attestation; trusted image only |
-| CI compromise | GitHub-hosted runner, contents read, no persisted checkout credentials | mutable action tags and base tag resolution are residual supply-chain risks |
+| CI compromise | GitHub-hosted runner, contents read, no persisted checkout credentials | checkout/setup actions and worker base are digest/SHA-pinned; runner image and Python test dependencies remain mutable, and full provenance verification is deferred |
 | Unauthorized production execution | no web-to-daemon connection, no production deployment | architecture review; dedicated worker not provisioned |
 | Approval bypass | existing authenticated run API unchanged | standalone prototype deliberately not connected; independent approval gate required later |
 

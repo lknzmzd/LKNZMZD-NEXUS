@@ -34,3 +34,14 @@ def test_real_fault_cleanup(mode,expected,timeout):
     assert report["error"] == expected, report
     assert report["cleanup"] == "verified_absent", report
     assert "evidence" not in report
+
+    if mode == "memory":
+        assert report["termination"] == {"exit_code":137,"oom_killed":True}, report
+
+
+def test_plan_time_budget_is_not_overridden():
+    report = run_check(os.environ["NEXUS_SANDBOX_FIXTURE_ID"], {**plan("timeout"), "max_seconds":1},timeout=10)
+    print(json.dumps(report,sort_keys=True))
+    assert report["execution_timeout_seconds"] == 1
+    assert report["status"] == "failed" and report["error"] == "timeout", report
+    assert report["cleanup"] == "verified_absent", report

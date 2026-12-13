@@ -67,7 +67,7 @@ def bounded_command(argv, *, payload=b"", timeout=15, cap=65536, env=None):
 
 
 def create_args(name, image):
-    if not IMAGE_ID.fullmatch(image):
+    if not isinstance(image, str) or not IMAGE_ID.fullmatch(image):
         raise SandboxFailure("immutable_image_id_required")
     if not re.fullmatch(r"nexus-check-[0-9a-f]{32}", name):
         raise SandboxFailure("invalid_container_name")
@@ -92,7 +92,10 @@ def verify_config(data, image):
             and host["Privileged"] is False and not host.get("Binds")
             and not item.get("Mounts") and not host.get("Devices")
             and not host.get("DeviceRequests") and not host.get("VolumesFrom")
-            and not host.get("PortBindings") and not host.get("CapAdd")
+            and not host.get("PortBindings") and not host.get("PublishAllPorts") and not host.get("CapAdd")
+            and not host.get("Tmpfs") and not host.get("OomKillDisable")
+            and host.get("UtsMode") in ("", "private", None)
+            and {u["Name"]: (u["Soft"], u["Hard"]) for u in host["Ulimits"]} == {"nofile": (64, 64), "core": (0, 0)}
             and "ALL" in [str(x).upper() for x in host["CapDrop"]]
             and any(s in ("no-new-privileges:true", "no-new-privileges=true") for s in host["SecurityOpt"])
             and not any("unconfined" in s for s in host["SecurityOpt"])
@@ -113,7 +116,7 @@ def verify_config(data, image):
 def verify_output(raw, plan):
     try:
         data = json.loads(raw.decode("utf-8"))
-        if set(data) != {"result", "probes"} or data["result"] != result_for(plan):
+        if set(data) != {"result", "probes"} or json.dumps(data["result"], sort_keys=True) != json.dumps(result_for(plan), sort_keys=True):
             raise ValueError()
         if set(data["probes"]) != PROBE_KEYS or not all(v is True for v in data["probes"].values()):
             raise ValueError()
@@ -127,6 +130,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
     validate_plan(plan)
     if type(timeout) is not int or not 1 <= timeout <= 30:
         raise SandboxFailure("invalid_timeout")
+    timeout = min(timeout, plan["max_seconds"])
     payload = json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(payload) > MAX_INPUT:
         raise SandboxFailure("input_limit")
@@ -153,7 +157,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
         fields = info.split()
         if len(fields) != 3 or fields[:2] != ["linux", "2"] or fields[2] == "none":
             raise SandboxFailure("cgroup_v2_required")
-        report = {"status": "failed", "image_id": image, "cleanup": "unverified"}
+        report = {"status": "failed", "image_id": image, "cleanup": "unverified", "execution_timeout_seconds": timeout}
         created = False
         attempted = False
         try:
@@ -168,6 +172,14 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
             report.update(status="passed", evidence=evidence)
         except SandboxFailure as error:
             report["error"] = str(error)
+            if created and str(error) == "nonzero_exit":
+                try:
+                    state = json.loads(call(["container", "inspect", "--format", "{{json .State}}", name]))
+                    if (state["Status"] == "exited" and state["Running"] is False
+                            and type(state["ExitCode"]) is int and type(state["OOMKilled"]) is bool):
+                        report["termination"] = {"exit_code": state["ExitCode"], "oom_killed": state["OOMKilled"]}
+                except (SandboxFailure, ValueError, UnicodeError, KeyError, TypeError):
+                    pass
         except (ValueError, UnicodeError):
             report["error"] = "invalid_runtime_response"
         finally:

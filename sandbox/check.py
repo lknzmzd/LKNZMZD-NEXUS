@@ -45,6 +45,7 @@ def result_for(plan):
 
 def probe():
     # Require observable enforcement, not merely accepted Docker flags.
+    import resource
     cgroup = Path("/sys/fs/cgroup")
     status = {}
     for line in Path("/proc/self/status").read_text().splitlines():
@@ -58,7 +59,10 @@ def probe():
         "uid_nonroot": os.getuid() == 10001 and os.getgid() == 10001,
         "read_only_root": bool(os.statvfs("/").f_flag & os.ST_RDONLY),
         "network_loopback_only": {name for _, name in socket.if_nameindex()} == {"lo"},
-        "no_capabilities": int(status["CapEff"], 16) == 0,
+        "no_capabilities": all(int(status[key], 16) == 0 for key in ("CapEff", "CapPrm", "CapBnd")),
+        "pid_namespace": os.getpid() == 1,
+        "file_descriptor_limit": resource.getrlimit(resource.RLIMIT_NOFILE) == (64, 64),
+        "core_dump_disabled": resource.getrlimit(resource.RLIMIT_CORE) == (0, 0),
         "no_new_privileges": status["NoNewPrivs"] == "1",
         "seccomp_filter": status["Seccomp"] == "2",
         "memory_limit": int((cgroup / "memory.max").read_text().strip()) == MEMORY,
@@ -73,7 +77,8 @@ def probe():
 
 PROBE_KEYS = frozenset({"uid_nonroot", "read_only_root", "network_loopback_only", "no_capabilities",
                         "no_new_privileges", "seccomp_filter", "memory_limit", "swap_disabled",
-                        "pids_limit", "cpu_quota", "no_docker_socket", "no_known_host_secrets"})
+                        "pids_limit", "cpu_quota", "no_docker_socket", "no_known_host_secrets",
+                        "pid_namespace", "file_descriptor_limit", "core_dump_disabled"})
 
 
 def main():
