@@ -2,7 +2,7 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.5.2 — Disposable Worker Prototype (development preview)
+## v0.5.3 — Independent Worker Dispatch (development preview)
 
 Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. Local login, revocable sessions and role-based task permissions are available. No AI execution, remote server monitoring or production deployment is implemented yet.
 
@@ -33,7 +33,7 @@ See [run control](docs/RUNS.md) for the execution boundary, schema migration and
 
 See [local authentication](docs/AUTH.md) for role permissions, account setup, session security and database migration. Back up existing data before upgrade.
 
-A separate Linux-only trusted worker prototype is available for isolation verification on disposable machines; it is not connected to the web application. See [sandbox](docs/SANDBOX.md) and [research](docs/ISOLATION_RESEARCH.md).
+A disabled-by-default local worker queue supports independent account approval, immutable job digests and one-time leases. A trusted Linux worker can be invoked separately on a disposable VM. See [dispatch](docs/DISPATCH.md), [sandbox](docs/SANDBOX.md) and [research](docs/ISOLATION_RESEARCH.md). No Docker socket in the web service.
 
 ### Docker (optional)
 ```sh

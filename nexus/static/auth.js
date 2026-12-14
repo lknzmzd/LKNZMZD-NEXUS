@@ -38,6 +38,7 @@
       if(!response.ok){showLogin(response.status===401?"":"Authentication unavailable.");return;}
       const user=await response.json();
       window.nexusRole=user.role;
+      window.nexusActor='user:'+user.username;
       el("session-user").textContent=user.username+" · "+user.role;
       el("workspace").hidden=false;
       for(const src of ["dashboard.js","monitor.js","tasks.js"]){

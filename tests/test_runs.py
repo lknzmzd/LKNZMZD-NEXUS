@@ -128,13 +128,15 @@ def test_schema_v1_upgrade_preserves_tasks(setup):
     store, client = setup
     task_id = task(client)
     with sqlite3.connect(store.path) as conn:
+        conn.execute("DROP TABLE dispatch_events")
+        conn.execute("DROP TABLE dispatch_jobs")
         conn.execute("DROP TABLE run_events")
         conn.execute("DROP TABLE runs")
         conn.execute("PRAGMA user_version=1")
     assert store.get(task_id)["task"]["id"] == task_id
     assert RunControl(store, {REPO}).detail(task_id)["run"] is None
     with sqlite3.connect(store.path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_cancel_during_check_cannot_be_overwritten(setup, monkeypatch):

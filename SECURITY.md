@@ -11,3 +11,5 @@ Local task control uses a persistent SQLite database with authenticated labels f
 The v0.5 fixed plan checker does not execute task instructions. Its elapsed-time accounting is not hard isolation; do not extend it to arbitrary code or paid providers without a separate sandbox, authentication and enforced resource controls.
 
 The standalone sandbox prototype is for a trusted disposable Linux worker or hosted CI VM only. Do not give the application Docker daemon access or use this standard Docker prototype to execute untrusted generated code. See docs/ISOLATION_RESEARCH.md for the residual risks and deployment gates.
+
+ v0.5.3 adds a disabled-by-default local bearer-authenticated dispatch protocol with independent account approval and one-time leases. The web service never launches Docker. Do not enable on a production host or expose over a network. Reports authenticate a credential holder, not independently attest execution. See docs/DISPATCH.md.

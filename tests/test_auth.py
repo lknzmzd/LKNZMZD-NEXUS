@@ -120,6 +120,8 @@ def test_v2_migration_preserves_legacy_actor(setup):
     c.post(root+"/transition",json={"action":"approve","note":"ok"},headers=HEADERS)
     c.post(root+"/run",json={"operation":"plan_check","note":"old"},headers=HEADERS)
     with sqlite3.connect(tasks.path) as conn:
+        conn.execute("DROP TABLE dispatch_events")
+        conn.execute("DROP TABLE dispatch_jobs")
         conn.execute("ALTER TABLE run_events DROP COLUMN actor")
         conn.execute("PRAGMA user_version=2")
     data=c.get(root+"/run").json()
