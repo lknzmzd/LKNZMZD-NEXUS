@@ -42,6 +42,8 @@
     reset();busy=true;controls();
     try{
       const input={repository:el("planning-project").value,question:el("planning-question").value};
+      const commit=el("planning-commit").value.trim(),paths=el("planning-paths").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      if(commit||paths.length){input.commit=commit;input.paths=paths;}
       const d=await api("/api/planning/preview",input);
       draft={id:d.id,input,hash:d.payload_hash};
       el("planning-destination").textContent=d.endpoint+" · SHA-256 "+d.payload_hash;

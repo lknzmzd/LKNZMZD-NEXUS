@@ -2,7 +2,7 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.5.7 — Read-only AI Planning (development preview)
+## v0.5.8 — Public Repository Context (development preview)
 
 Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. Local login, revocable sessions and role-based task permissions are available. Optional authenticated read-only AI planning is disabled by default. No AI-powered code execution, remote server monitoring or production deployment is implemented.
 
@@ -55,3 +55,5 @@ See [host observation](docs/HOST_EVIDENCE.md) for standalone diagnostics and tru
 See [resource enforcement experiments](docs/RESOURCE_ENFORCEMENT.md) for trusted CI-only fault tests.
 
 See [AI planning](docs/AI_PLANNING.md) for explicit provider configuration, privacy and request limits.
+
+Optional commit-pinned public file context for AI planning: [repository context](docs/REPOSITORY_CONTEXT.md).
