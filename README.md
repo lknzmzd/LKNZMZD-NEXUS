@@ -2,7 +2,7 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.5.4 — Advanced Isolation Feasibility (development preview)
+## v0.5.5 — Host-Level Isolation Diagnostics (development preview)
 
 Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. Local login, revocable sessions and role-based task permissions are available. No AI execution, remote server monitoring or production deployment is implemented yet.
 
@@ -49,3 +49,5 @@ Docker binds to loopback only. Do not expose this development preview to the int
 GitHub is the source of truth. See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [agent instructions](AGENTS.md). CI must pass before merging subsequent changes. No secrets, employer data or production credentials belong in this public repository.
 
 Advanced runtime experiments remain standalone and do not authorize generated code. See [advanced isolation](docs/ADVANCED_ISOLATION.md).
+
+See [host observation](docs/HOST_EVIDENCE.md) for standalone diagnostics and trust limitations.

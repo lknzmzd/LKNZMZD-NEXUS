@@ -11,7 +11,8 @@
 | 0.5.2 | Trusted disposable worker prototype | Actual Linux container boundary probes, time/output/memory faults, cleanup; standalone CLI only |
 | 0.5.3 | Independent local dispatch | Immutable approved envelope, separate accounts, durable single lease, authenticated loopback fixed-worker reports |
 | 0.5.4 | Advanced isolation feasibility | Explicit runtime policy, fixed-workload measurement, no fallback, capability evidence; no generated code |
-| 0.5.4+ | Execution security integration | Stronger isolation benchmark, independently attested evidence, encrypted worker transport, hard aggregate budgets, scoped credentials; one approved issue to a tested PR |
+| 0.5.5 | Host-level diagnostics | Strict guest probe classifications, bound host cgroup snapshots, actual baseline/candidate experiment; no attestation |
+| 0.5.6+ | Execution security integration | Stronger isolation benchmark, independently attested evidence, encrypted worker transport, hard aggregate budgets, scoped credentials; one approved issue to a tested PR |
 | 0.6 | Independent review | Evidence-based review, security gates, no self-approval |
 | 0.7 | Project memory | Provenance, retention and deletion controls |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |

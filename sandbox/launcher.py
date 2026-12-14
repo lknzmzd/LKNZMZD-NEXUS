@@ -10,7 +10,9 @@ import stat
 import subprocess
 import sys
 import tempfile
-from time import monotonic
+from time import monotonic, sleep, time
+from concurrent.futures import ThreadPoolExecutor
+from sandbox.host_evidence import snapshot, plan_digest, validate_binding
 from uuid import uuid4
 
 from sandbox.check import MAX_INPUT, MAX_OUTPUT, MEMORY, PIDS, NANO_CPUS, PROBE_KEYS, decode_plan, result_for, validate_plan
@@ -19,7 +21,9 @@ IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 
 
 class SandboxFailure(Exception):
-    pass
+    def __init__(self, code, output=b''):
+        super().__init__(code)
+        self.output = output
 
 
 def bounded_command(argv, *, payload=b"", timeout=15, cap=65536, env=None):
@@ -54,7 +58,7 @@ def bounded_command(argv, *, payload=b"", timeout=15, cap=65536, env=None):
             except subprocess.TimeoutExpired:
                 raise SandboxFailure("timeout") from None
             if code != 0:
-                raise SandboxFailure("nonzero_exit")
+                raise SandboxFailure("nonzero_exit", bytes(output))
             return bytes(output)
         finally:
             if proc.poll() is None:
@@ -86,7 +90,7 @@ def registered_runtime(raw, runtime):
         raise SandboxFailure("runtime_unavailable")
 
 
-def create_args(name, image, *, runtime="runc"):
+def create_args(name, image, *, runtime="runc", observe=False):
     require_runtime(runtime)
     if not isinstance(image, str) or not IMAGE_ID.fullmatch(image):
         raise SandboxFailure("immutable_image_id_required")
@@ -98,10 +102,10 @@ def create_args(name, image, *, runtime="runc"):
             "--memory=" + str(MEMORY), "--memory-swap=" + str(MEMORY),
             "--cpus=0.5", "--pids-limit=" + str(PIDS), "--cgroupns=private",
             "--ipc=none", "--log-driver=none", "--ulimit=nofile=64:64", "--ulimit=core=0:0",
-            "--entrypoint=/usr/local/bin/python", image, "-I", "-B", "/worker/check.py"]
+            "--entrypoint=/usr/local/bin/python", image, "-I", "-B", "/worker/check.py"] + (["--observe"] if observe else [])
 
 
-def verify_config(data, image, *, runtime="runc"):
+def verify_config(data, image, *, runtime="runc", observe=False):
     require_runtime(runtime)
     try:
         item, = data
@@ -109,7 +113,7 @@ def verify_config(data, image, *, runtime="runc"):
         good = (
             item["Image"] == image and host.get("Runtime") == runtime and config["User"] == "10001:10001"
             and config["Entrypoint"] == ["/usr/local/bin/python"]
-            and config["Cmd"] == ["-I", "-B", "/worker/check.py"]
+            and config["Cmd"] == ["-I", "-B", "/worker/check.py"] + (["--observe"] if observe else [])
             and host["NetworkMode"] == "none" and host["ReadonlyRootfs"] is True
             and host["Privileged"] is False and not host.get("Binds")
             and not item.get("Mounts") and not host.get("Devices")
@@ -147,7 +151,49 @@ def verify_output(raw, plan):
         raise SandboxFailure("worker_evidence_invalid") from None
 
 
-def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", runtime="runc"):
+def classify_failure(output):
+    """Only a strict diagnostic schema is retained; never print raw stderr."""
+    try:
+        data=json.loads(output)
+        if set(data)=={"error","probes"} and data["error"]=="boundary_unverified":
+            p=data["probes"]
+            if isinstance(p,dict) and set(p)==PROBE_KEYS and all(v in ("pass","fail","unavailable") for v in p.values()):
+                if any(v!="pass" for v in p.values()):
+                    return {"stage":"guest_probes","probes":p}
+    except (ValueError,TypeError,KeyError,UnicodeError,AttributeError):
+        pass
+    return {"stage":"execution_unclassified"}
+
+
+def observed_start(call,cid,image,runtime,name,plan,payload,timeout,report):
+    """Parallel bounded inspection while the fixed diagnostic worker waits."""
+    nonce=name.removeprefix("nexus-check-")
+    ph=plan_digest(plan)
+    report["host_observation"]={"state":"unavailable","reason":"no_stable_sample"}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future=pool.submit(call,["start","--attach","--interactive",cid],payload=payload,timeout=timeout,cap=MAX_OUTPUT)
+        until=monotonic()+2.5
+        while monotonic()<until and not future.done():
+            try:
+                raw=call(["container","inspect",cid],timeout=1)
+                item,=json.loads(raw)
+                sample=snapshot(item,cid,runtime,image,nonce,ph)
+                # Re-inspect to confirm the same running process, not a recycled PID.
+                again,=json.loads(call(["container","inspect",cid],timeout=1))
+                if (again.get("Id")!=cid or again.get("Image")!=image
+                    or again.get("HostConfig",{}).get("Runtime")!=runtime
+                    or again.get("State",{}).get("Running") is not True
+                    or again["State"].get("Pid")!=item["State"].get("Pid")):
+                    raise ValueError("inspect_changed")
+                sample=validate_binding(sample,cid=cid,runtime=runtime,image=image,nonce=nonce,plan_hash=ph,seen=set(),now=int(time()))
+                report["host_observation"]={"state":"observed","sample":sample}
+                break
+            except (SandboxFailure,OSError,ValueError,TypeError,KeyError,AttributeError,UnicodeError):
+                sleep(.05)
+        return future.result()
+
+
+def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", runtime="runc", observe=False):
     """Run only on a trusted disposable Linux worker host, not production."""
     validate_plan(plan)
     if type(timeout) is not int or not 1 <= timeout <= 30:
@@ -157,7 +203,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", ru
     if len(payload) > MAX_INPUT:
         raise SandboxFailure("input_limit")
     name = "nexus-check-" + uuid4().hex
-    args = create_args(name, image, runtime=runtime)
+    args = create_args(name, image, runtime=runtime, observe=observe)
     if sys.platform != "linux":
         raise SandboxFailure("linux_required")
     try:
@@ -189,18 +235,25 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", ru
             if not re.fullmatch(r"[a-f0-9]{64}", cid):
                 raise SandboxFailure("container_id_invalid")
             created = True
-            verify_config(json.loads(call(["container", "inspect", name])), image, runtime=runtime)
-            evidence = verify_output(call(["start", "--attach", "--interactive", name],
-                                          payload=payload, timeout=timeout, cap=MAX_OUTPUT), plan)
+            verify_config(json.loads(call(["container", "inspect", name])), image, runtime=runtime, observe=observe)
+            raw = (observed_start(call,cid,image,runtime,name,plan,payload,timeout,report) if observe else
+                   call(["start","--attach","--interactive",name],payload=payload,timeout=timeout,cap=MAX_OUTPUT))
+            evidence = verify_output(raw, plan)
+            if observe and (report["host_observation"]["state"]!="observed" or not report["host_observation"]["sample"]["all_limits_match"]):
+                raise SandboxFailure("host_observation_unverified")
             report.update(status="passed", evidence=evidence)
         except SandboxFailure as error:
             report["error"] = str(error)
+            if observe:
+                report["diagnostic"] = classify_failure(error.output) if str(error)=="nonzero_exit" else {"stage":"policy_or_runtime_check"}
             if created and str(error) == "nonzero_exit":
                 try:
                     state = json.loads(call(["container", "inspect", "--format", "{{json .State}}", name]))
                     if (state["Status"] == "exited" and state["Running"] is False
                             and type(state["ExitCode"]) is int and type(state["OOMKilled"]) is bool):
                         report["termination"] = {"exit_code": state["ExitCode"], "oom_killed": state["OOMKilled"]}
+                        if observe and report["diagnostic"]["stage"]=="execution_unclassified" and state.get("Error"):
+                            report["diagnostic"]={"stage":"runtime_error_reported"}
                 except (SandboxFailure, ValueError, UnicodeError, KeyError, TypeError):
                     pass
         except (ValueError, UnicodeError):
