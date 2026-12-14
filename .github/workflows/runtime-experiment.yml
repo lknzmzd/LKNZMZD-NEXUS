@@ -24,6 +24,8 @@ jobs:
           docker pull "$base"
           docker build --network=none --build-arg "BASE_IMAGE=$base" --iidfile "$RUNNER_TEMP/nexus-runtime-id" sandbox
           echo "NEXUS_RUNTIME_IMAGE=$(cat "$RUNNER_TEMP/nexus-runtime-id")" >> "$GITHUB_ENV"
+          docker build --network=none --build-arg "BASE_IMAGE=$base" --iidfile "$RUNNER_TEMP/nexus-resource-id" tests/sandbox_fixture
+          echo "NEXUS_RESOURCE_IMAGE=$(cat "$RUNNER_TEMP/nexus-resource-id")" >> "$GITHUB_ENV"
       - name: Provision gVisor on disposable runner only
         id: provision
         continue-on-error: true
@@ -50,6 +52,8 @@ jobs:
           python -m sandbox.feasibility --image-id "$NEXUS_RUNTIME_IMAGE" --acknowledge-disposable-host
       - name: Host-native diagnostic experiment
         run: python -m sandbox.host_experiment --image-id "$NEXUS_RUNTIME_IMAGE" --acknowledge-disposable-host
+      - name: Runtime-specific resource fault experiment
+        run: python -m sandbox.resource_experiment --fixture-id "$NEXUS_RESOURCE_IMAGE" --acknowledge-disposable-host
       - name: Verify no leftover containers
         if: always()
         shell: bash

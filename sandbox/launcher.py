@@ -13,6 +13,7 @@ import tempfile
 from time import monotonic, sleep, time
 from concurrent.futures import ThreadPoolExecutor
 from sandbox.host_evidence import snapshot, plan_digest, validate_binding
+from sandbox.resource_evidence import FAULTS, scope_observation, summarize
 from uuid import uuid4
 
 from sandbox.check import MAX_INPUT, MAX_OUTPUT, MEMORY, PIDS, NANO_CPUS, PROBE_KEYS, decode_plan, result_for, validate_plan
@@ -165,14 +166,15 @@ def classify_failure(output):
     return {"stage":"execution_unclassified"}
 
 
-def observed_start(call,cid,image,runtime,name,plan,payload,timeout,report):
+def observed_start(call,cid,image,runtime,name,plan,payload,timeout,report,resource_fault=False):
     """Parallel bounded inspection while the fixed diagnostic worker waits."""
     nonce=name.removeprefix("nexus-check-")
     ph=plan_digest(plan)
     report["host_observation"]={"state":"unavailable","reason":"no_stable_sample"}
+    series=[]
     with ThreadPoolExecutor(max_workers=1) as pool:
         future=pool.submit(call,["start","--attach","--interactive",cid],payload=payload,timeout=timeout,cap=MAX_OUTPUT)
-        until=monotonic()+2.5
+        until=monotonic()+(timeout if resource_fault else 2.5)
         while monotonic()<until and not future.done():
             try:
                 raw=call(["container","inspect",cid],timeout=1)
@@ -187,15 +189,23 @@ def observed_start(call,cid,image,runtime,name,plan,payload,timeout,report):
                     raise ValueError("inspect_changed")
                 sample=validate_binding(sample,cid=cid,runtime=runtime,image=image,nonce=nonce,plan_hash=ph,seen=set(),now=int(time()))
                 report["host_observation"]={"state":"observed","sample":sample}
-                break
+                if not resource_fault:
+                    break
+                if len(series)<64:
+                    series.append(scope_observation(again,sample))
+                sleep(.1)
             except (SandboxFailure,OSError,ValueError,TypeError,KeyError,AttributeError,UnicodeError):
                 sleep(.05)
+        if resource_fault:
+            report["resource_series"]=summarize(series)
         return future.result()
 
 
-def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", runtime="runc", observe=False):
+def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", runtime="runc", observe=False, resource_fault=False):
     """Run only on a trusted disposable Linux worker host, not production."""
     validate_plan(plan)
+    if resource_fault and (not observe or plan['title'] not in FAULTS):
+        raise SandboxFailure('invalid_fault_mode')
     if type(timeout) is not int or not 1 <= timeout <= 30:
         raise SandboxFailure("invalid_timeout")
     timeout = min(timeout, plan["max_seconds"])
@@ -236,8 +246,14 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", ru
                 raise SandboxFailure("container_id_invalid")
             created = True
             verify_config(json.loads(call(["container", "inspect", name])), image, runtime=runtime, observe=observe)
-            raw = (observed_start(call,cid,image,runtime,name,plan,payload,timeout,report) if observe else
+            raw = (observed_start(call,cid,image,runtime,name,plan,payload,timeout,report,resource_fault) if observe else
                    call(["start","--attach","--interactive",name],payload=payload,timeout=timeout,cap=MAX_OUTPUT))
+            if resource_fault:
+                if raw.strip()!=b'{"fixture":"completed"}':
+                    raise SandboxFailure("fixture_output_invalid")
+                report.update(status="fixture_completed")
+                # Deliberately never promote fixture completion to trusted worker success.
+                return report
             evidence = verify_output(raw, plan)
             if observe and (report["host_observation"]["state"]!="observed" or not report["host_observation"]["sample"]["all_limits_match"]):
                 raise SandboxFailure("host_observation_unverified")
