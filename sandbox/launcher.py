@@ -66,12 +66,33 @@ def bounded_command(argv, *, payload=b"", timeout=15, cap=65536, env=None):
             proc.stdout.close()
 
 
-def create_args(name, image):
+RUNTIMES = frozenset({"runc", "runsc"})
+
+
+def require_runtime(runtime):
+    if runtime not in RUNTIMES:
+        raise SandboxFailure("runtime_not_allowlisted")
+
+
+def registered_runtime(raw, runtime):
+    require_runtime(runtime)
+    try:
+        runtimes = json.loads(raw)
+        if not isinstance(runtimes, dict) or not all(isinstance(v, dict) for v in runtimes.values()):
+            raise ValueError()
+    except (ValueError, UnicodeError, TypeError):
+        raise SandboxFailure("runtime_registry_invalid") from None
+    if runtime not in runtimes:
+        raise SandboxFailure("runtime_unavailable")
+
+
+def create_args(name, image, *, runtime="runc"):
+    require_runtime(runtime)
     if not isinstance(image, str) or not IMAGE_ID.fullmatch(image):
         raise SandboxFailure("immutable_image_id_required")
     if not re.fullmatch(r"nexus-check-[0-9a-f]{32}", name):
         raise SandboxFailure("invalid_container_name")
-    return ["create", "--name", name, "--label", "com.lknzmzd.nexus.prototype=true",
+    return ["create", "--runtime=" + runtime, "--name", name, "--label", "com.lknzmzd.nexus.prototype=true",
             "--interactive", "--pull=never", "--network=none", "--read-only",
             "--user=10001:10001", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
             "--memory=" + str(MEMORY), "--memory-swap=" + str(MEMORY),
@@ -80,12 +101,13 @@ def create_args(name, image):
             "--entrypoint=/usr/local/bin/python", image, "-I", "-B", "/worker/check.py"]
 
 
-def verify_config(data, image):
+def verify_config(data, image, *, runtime="runc"):
+    require_runtime(runtime)
     try:
         item, = data
         host, config = item["HostConfig"], item["Config"]
         good = (
-            item["Image"] == image and config["User"] == "10001:10001"
+            item["Image"] == image and host.get("Runtime") == runtime and config["User"] == "10001:10001"
             and config["Entrypoint"] == ["/usr/local/bin/python"]
             and config["Cmd"] == ["-I", "-B", "/worker/check.py"]
             and host["NetworkMode"] == "none" and host["ReadonlyRootfs"] is True
@@ -125,7 +147,7 @@ def verify_output(raw, plan):
         raise SandboxFailure("worker_evidence_invalid") from None
 
 
-def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
+def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", runtime="runc"):
     """Run only on a trusted disposable Linux worker host, not production."""
     validate_plan(plan)
     if type(timeout) is not int or not 1 <= timeout <= 30:
@@ -135,7 +157,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
     if len(payload) > MAX_INPUT:
         raise SandboxFailure("input_limit")
     name = "nexus-check-" + uuid4().hex
-    args = create_args(name, image)
+    args = create_args(name, image, runtime=runtime)
     if sys.platform != "linux":
         raise SandboxFailure("linux_required")
     try:
@@ -157,6 +179,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
         fields = info.split()
         if len(fields) != 3 or fields[:2] != ["linux", "2"] or fields[2] == "none":
             raise SandboxFailure("cgroup_v2_required")
+        registered_runtime(call(["info", "--format", "{{json .Runtimes}}"]), runtime)
         report = {"status": "failed", "image_id": image, "cleanup": "unverified", "execution_timeout_seconds": timeout}
         created = False
         attempted = False
@@ -166,7 +189,7 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock"):
             if not re.fullmatch(r"[a-f0-9]{64}", cid):
                 raise SandboxFailure("container_id_invalid")
             created = True
-            verify_config(json.loads(call(["container", "inspect", name])), image)
+            verify_config(json.loads(call(["container", "inspect", name])), image, runtime=runtime)
             evidence = verify_output(call(["start", "--attach", "--interactive", name],
                                           payload=payload, timeout=timeout, cap=MAX_OUTPUT), plan)
             report.update(status="passed", evidence=evidence)

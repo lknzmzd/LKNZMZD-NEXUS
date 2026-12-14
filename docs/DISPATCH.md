@@ -47,3 +47,5 @@ SQLite isolation and immediate transactions: https://www.sqlite.org/isolation.ht
 OWASP REST Security: https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html (HTTPS and mutually authenticated clients before privileged remote services).
 
 These sources guide the design; they do not certify it. Tests must cover separate roles including admin, historical actors, hash mismatch, duplicate claims, cancellation, rotation, expiry, report rejection, schema migration and actual loopback TCP/Docker execution on a disposable hosted CI runner. Standard Docker remains unsuitable for hostile AI-generated code. Evaluate gVisor or hardware-virtualized workers separately, add independently attested evidence, authenticated encrypted remote transport, per-job scoped credentials and resource accounting before real agent execution.
+
+ v0.5.4 binds the existing fixed-plan-docker-v1 launcher to explicit runc selection. No job-envelope schema changes, no runsc selection from task data, no remote access or attestation. See [advanced isolation](ADVANCED_ISOLATION.md).

@@ -1,0 +1,61 @@
+name: Advanced runtime experiment
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gvisor-feasibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Build trusted checker
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(cat sandbox/base-image.txt)"
+          [[ "$base" =~ ^python@sha256:[0-9a-f]{64}$ ]]
+          docker pull "$base"
+          docker build --network=none --build-arg "BASE_IMAGE=$base" --iidfile "$RUNNER_TEMP/nexus-runtime-id" sandbox
+          echo "NEXUS_RUNTIME_IMAGE=$(cat "$RUNNER_TEMP/nexus-runtime-id")" >> "$GITHUB_ENV"
+      - name: Provision gVisor on disposable runner only
+        id: provision
+        continue-on-error: true
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://gvisor.dev/archive.key -o "$RUNNER_TEMP/gvisor.key"
+          gpg --dearmor < "$RUNNER_TEMP/gvisor.key" > "$RUNNER_TEMP/gvisor.gpg"
+          sudo install -m 0644 "$RUNNER_TEMP/gvisor.gpg" /usr/share/keyrings/nexus-gvisor.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/nexus-gvisor.gpg] https://storage.googleapis.com/gvisor/releases 20261130 main" | sudo tee /etc/apt/sources.list.d/nexus-gvisor.list
+          sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/nexus-gvisor.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+          sudo apt-get install -y --no-install-recommends runsc=20261130.0
+          runsc --version
+          sudo runsc install --runtime=runsc --platform=systrap
+          sudo systemctl restart docker
+      - name: Compare exact runtimes without fallback
+        shell: bash
+        env:
+          PROVISION_OUTCOME: ${{ steps.provision.outcome }}
+        run: |
+          set -euo pipefail
+          echo "gVisor provisioning outcome: $PROVISION_OUTCOME"
+          python -m sandbox.feasibility --image-id "$NEXUS_RUNTIME_IMAGE" --acknowledge-disposable-host
+      - name: Verify no leftover containers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          remaining="$(docker ps -aq --filter label=com.lknzmzd.nexus.prototype=true)"
+          if [[ -n "$remaining" ]]; then
+            docker rm -f $remaining
+            echo "Unexpected leftover container"
+            exit 1
+          fi

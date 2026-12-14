@@ -37,7 +37,7 @@ def test_input_and_command_boundary():
 def config():
     return [{"Image": IMAGE, "Mounts": [],
              "Config": {"User":"10001:10001","Entrypoint":["/usr/local/bin/python"],"Cmd":["-I","-B","/worker/check.py"]},
-             "HostConfig": {"NetworkMode":"none","ReadonlyRootfs":True,"Privileged":False,"CapDrop":["ALL"],
+             "HostConfig": {"Runtime":"runc","NetworkMode":"none","ReadonlyRootfs":True,"Privileged":False,"CapDrop":["ALL"],
                             "SecurityOpt":["no-new-privileges:true"],"Memory":MEMORY,"MemorySwap":MEMORY,
                             "NanoCpus":NANO_CPUS,"PidsLimit":PIDS,"CgroupnsMode":"private","IpcMode":"none",
                             "LogConfig":{"Type":"none"},"RestartPolicy":{"Name":"no"},
@@ -79,3 +79,24 @@ def test_bounded_subprocess():
         bounded_command([sys.executable,"-c","print('x'*5000)"],cap=64,timeout=3)
     with pytest.raises(SandboxFailure, match="timeout"):
         bounded_command([sys.executable,"-c","import time; time.sleep(3)"],timeout=0.2)
+
+
+def test_runtime_explicit_and_no_fallback():
+    from sandbox.launcher import registered_runtime
+    assert "--runtime=runc" in create_args(NAME,IMAGE)
+    assert "--runtime=runsc" in create_args(NAME,IMAGE,runtime="runsc")
+    with pytest.raises(SandboxFailure,match="runtime_not_allowlisted"):
+        create_args(NAME,IMAGE,runtime="arbitrary")
+    registered_runtime(b'{"runc":{},"runsc":{}}',"runsc")
+    with pytest.raises(SandboxFailure,match="runtime_unavailable"):
+        registered_runtime(b'{"runc":{}}',"runsc")
+    with pytest.raises(SandboxFailure,match="runtime_registry_invalid"):
+        registered_runtime(b'[]',"runsc")
+    data=config()
+    with pytest.raises(SandboxFailure,match="container_policy_mismatch"):
+        verify_config(data,IMAGE,runtime="runsc")
+    data[0]["HostConfig"]["Runtime"]="runsc"
+    verify_config(data,IMAGE,runtime="runsc")
+    del data[0]["HostConfig"]["Runtime"]
+    with pytest.raises(SandboxFailure,match="container_policy_mismatch"):
+        verify_config(data,IMAGE,runtime="runsc")
