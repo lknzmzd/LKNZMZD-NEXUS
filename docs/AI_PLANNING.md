@@ -1,6 +1,6 @@
 # v0.5.7 — Read-only AI planning
 
-The first provider adapter uses OpenAI Responses at https://api.openai.com/v1/responses and the explicitly allowlisted gpt-6-luna model. No tool calls, browsing, file uploads, repository fetching, commands, task mutations or automatic work. The provider may reject the model or schema for a particular account; live compatibility has not been tested. Official references: https://platform.openai.com/docs/api-reference/responses/create and https://platform.openai.com/docs/guides/structured-outputs . Provider storage is requested off (store=false); this is not a guarantee of zero provider retention. Review https://platform.openai.com/docs/guides/your-data and current pricing before use.
+The first provider adapter uses OpenAI Responses at https://api.openai.com/v1/responses and the explicitly allowlisted gpt-6-luna model. No provider tool calls, browsing, file uploads, automatic repository fetching, commands, task mutations or automatic work. The provider may reject the model or schema for a particular account; live compatibility has not been tested. Official references: https://platform.openai.com/docs/api-reference/responses/create and https://platform.openai.com/docs/guides/structured-outputs . Provider storage is requested off (store=false); this is not a guarantee of zero provider retention. Review https://platform.openai.com/docs/guides/your-data and current pricing before use.
 
 Native local application only. Default is disabled. Start from an interactive PowerShell terminal with the existing virtual environment active. Use a project-scoped API key with minimum required permissions; never paste it into chat, Git, screenshots or a browser form:
 
@@ -22,3 +22,5 @@ Limits: 2,000 question characters and 4,000 UTF-8 bytes; fixed schema and 1,500 
 No schema migration to tasks/auth; separate planning.sqlite3 database in data. Back up while stopped. Deleting the ledger resets the local cap; filesystem operators are trusted. A local environment key is visible to privileged processes. The public registry and model content are untrusted. Strict output schema validation rejects unexpected tools, refusal, incomplete responses, incorrect types and oversized results; structured output is not proof of factual accuracy. Output is always labelled unverified, never connected to task approvals or execution.
 
 CI uses httpx mock transport only; no real API calls, credits or secrets. Live provider integration and browser-level acceptance remain separate manual gates. No production deployment.
+
+From v0.5.8 the operator may explicitly select up to three public repository files at one immutable commit. See [repository context](REPOSITORY_CONTEXT.md). No source files are persisted in the planning ledger.

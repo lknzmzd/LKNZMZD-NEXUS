@@ -5,7 +5,8 @@ from fastapi import APIRouter,Depends,HTTPException,Request
 from starlette.concurrency import run_in_threadpool
 from nexus.auth import Principal,protect_write
 from nexus.dispatch_api import bounded_json
-from nexus.planning import PlanningError
+from nexus.planning import PlanningError, make_payload
+from nexus.repository_context import ContextError
 
 
 def operation(fn):
@@ -23,6 +24,20 @@ def operation(fn):
 def planning_router(planning,require):
     router=APIRouter(prefix="/api/planning")
 
+    async def context(data):
+        if planning.provider is None:
+            raise HTTPException(503,"disabled")
+        # Validate question and repository before any external traffic.
+        operation(lambda:make_payload(planning.projects,data["repository"],data["question"]))
+        if "commit" not in data and "paths" not in data:
+            return None
+        if "commit" not in data or "paths" not in data:
+            raise HTTPException(422,"commit_and_paths_required")
+        try:
+            return await planning.collector.collect(data["repository"],data["commit"],data["paths"])
+        except ContextError as exc:
+            raise HTTPException(409 if str(exc)=="context_busy" else 422,str(exc)) from None
+
     @router.get("/status")
     def status(principal:Principal=Depends(require)):
         return operation(lambda:planning.status(principal.actor))
@@ -31,20 +46,23 @@ def planning_router(planning,require):
     async def preview(request:Request,principal:Principal=Depends(require)):
         principal.permit("request")
         data=await bounded_json(request,16384)
-        if set(data)!={"repository","question"}:
+        if set(data) not in ({"repository","question"},{"repository","question","commit","paths"}):
             raise HTTPException(400,"Invalid preview request")
-        return await run_in_threadpool(operation,lambda:planning.preview(principal.actor,data["repository"],data["question"]))
+        bundle=await context(data)
+        return await run_in_threadpool(operation,lambda:planning.preview(principal.actor,data["repository"],data["question"],bundle))
 
     @router.post("/{request_id}/send",dependencies=[Depends(protect_write)])
     async def send(request_id:UUID,request:Request,principal:Principal=Depends(require)):
         principal.permit("request")
         data=await bounded_json(request,16384)
-        if set(data)!={"repository","question","payload_hash","confirm_public_data"} or data["confirm_public_data"] is not True:
+        required={"repository","question","payload_hash","confirm_public_data"}
+        if set(data) not in (required,required|{"commit","paths"}) or data["confirm_public_data"] is not True:
             raise HTTPException(400,"Explicit public-data confirmation required")
         if not isinstance(data["payload_hash"],str) or len(data["payload_hash"])!=64:
             raise HTTPException(400,"Invalid payload hash")
         rid=str(request_id)
-        payload=await run_in_threadpool(operation,lambda:planning.reserve(principal.actor,rid,data["repository"],data["question"],data["payload_hash"]))
+        bundle=await context(data)
+        payload=await run_in_threadpool(operation,lambda:planning.reserve(principal.actor,rid,data["repository"],data["question"],data["payload_hash"],bundle))
         # A cancelled request or process crash may leave an uncertain reservation. Never retry.
         outcome=await planning.provider.request(payload)
         return await run_in_threadpool(operation,lambda:planning.finish(rid,outcome))
