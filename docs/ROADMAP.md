@@ -13,7 +13,8 @@
 | 0.5.4 | Advanced isolation feasibility | Explicit runtime policy, fixed-workload measurement, no fallback, capability evidence; no generated code |
 | 0.5.5 | Host-level diagnostics | Strict guest probe classifications, bound host cgroup snapshots, actual baseline/candidate experiment; no attestation |
 | 0.5.6 | Runtime resource experiments | Fixed fault fixtures, host counters, observed coverage limits; no policy promotion |
-| 0.5.7+ | Execution security integration | Stronger isolation benchmark, independently attested evidence, encrypted worker transport, hard aggregate budgets, scoped credentials; one approved issue to a tested PR |
+| 0.5.7 | Read-only AI planning | Explicit reviewed payload, provider adapter, durable attempt budget, no tools or task mutations |
+| Separate track | Execution security integration | Stronger isolation benchmark, independently attested evidence, encrypted worker transport, hard aggregate budgets, scoped credentials; one approved issue to a tested PR |
 | 0.6 | Independent review | Evidence-based review, security gates, no self-approval |
 | 0.7 | Project memory | Provenance, retention and deletion controls |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |

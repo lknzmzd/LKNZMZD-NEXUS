@@ -17,3 +17,5 @@ The standalone sandbox prototype is for a trusted disposable Linux worker or hos
  Advanced runtime feasibility tests never authorize generated code; explicit runtime selection and inspected configuration are not independent attestation. No remote worker access.
 
  Host-native diagnostics are experimental, local and never authorize generated code. Sampled limits do not prove whole-runtime coverage or independent attestation. See docs/HOST_EVIDENCE.md.
+
+ v0.5.7 read-only planning sends only explicitly reviewed static public registry metadata and operator text to the fixed OpenAI Responses endpoint. No automatic context retrieval or tools. Provider disabled by default; local request caps are not a dollar cap. Model results are untrusted and cannot authorize execution. See docs/AI_PLANNING.md.

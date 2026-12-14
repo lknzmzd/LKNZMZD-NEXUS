@@ -59,3 +59,8 @@ def test_cleanup_stops_experiment():
         return {"cleanup":"unverified","status":"failed"}
     assert evaluate(IMAGE,runner=runner)["blocked"]
     assert calls==["runc"]
+
+
+def test_preflight_is_not_cleanup_failure():
+    assert classify("cpu",{"cleanup":"not_started","status":"unavailable"})=="runtime_unavailable"
+    assert classify("cpu",{"cleanup":"not_started","status":"blocked"})=="not_started"

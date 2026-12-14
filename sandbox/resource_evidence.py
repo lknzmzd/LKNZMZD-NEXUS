@@ -117,6 +117,8 @@ def summarize(series):
 
 
 def classify(mode,report):
+    if report.get("cleanup")=="not_started":
+        return "runtime_unavailable" if report.get("status")=="unavailable" else "not_started"
     if report.get("cleanup")!="verified_absent":
         return "cleanup_unverified"
     series=report.get("resource_series",{})
