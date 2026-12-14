@@ -2,7 +2,7 @@
 
 ## Boundary and use
 
-This standalone CLI is **not wired into the authenticated web application**. The existing deterministic run path remains unchanged. The application has no Docker socket, shell endpoint, provider credential or remote execution access. Do not mount the Docker socket into the web application. Only a trusted local operator on a disposable Linux worker/CI VM may launch this prototype. Docker daemon access is highly privileged. Do not run this on a production server or a work laptop containing employer data.
+The v0.5.2 standalone launcher does not run inside the web application. v0.5.3 adds an optional separately invoked local client and broker; see [dispatch](DISPATCH.md). The existing deterministic run path remains unchanged. The application has no Docker socket, shell endpoint, provider credential or remote execution access. Do not mount the Docker socket into the web application. Only a trusted local operator on a disposable Linux worker/CI VM may launch this prototype. Docker daemon access is highly privileged. Do not run this on a production server or a work laptop containing employer data.
 
 The worker accepts a strictly validated bounded plan object over stdin and emits only fixed metadata booleans and runtime boundary probes. No source code checkout, arbitrary command, model request, repository write, user-controlled image, filesystem mount, or provider credential is supplied by the control plane. The CLI image ID is selected by the trusted local operator; it must be a reviewed local image, not one supplied by task text. The launcher checks an immutable image ID, not an image signature or provenance attestation.
 
@@ -30,6 +30,6 @@ A passing report requires the exact result schema, all worker probes true, confi
 
 ## Unresolved gates
 
-Standard Docker shares the host kernel. It is not approved for hostile AI-generated code. No authenticated execution gateway, independent two-person approval, per-job scoped GitHub credential, artifact signing, hard aggregate job budget, network broker or durable cross-process worker leasing exists yet. The local web app's v0.5.0 deterministic checker is still in-process; this prototype does not replace it or update the task DB. The standalone CLI report is not an authenticated task result. Before connecting any code-writing model, evaluate gVisor/Firecracker or disposable isolated VM, and test the actual worker host. Never treat a successful prototype test as production acceptance.
+Standard Docker shares the host kernel. It is not approved for hostile AI-generated code. v0.5.3 adds authenticated local dispatch and separate-account approval with durable leases. No independently attested evidence, encrypted remote gateway, per-job scoped GitHub credential, artifact signing or hard aggregate job budget exists yet. The local web app's v0.5.0 deterministic checker is still in-process; this prototype does not replace it or update the task DB. The standalone CLI report is not an authenticated task result. Before connecting any code-writing model, evaluate gVisor/Firecracker or disposable isolated VM, and test the actual worker host. Never treat a successful prototype test as production acceptance.
 
 See [isolation decision and threat model](ISOLATION_RESEARCH.md).

@@ -73,7 +73,23 @@ class TaskStore:
             if version == 2:
                 conn.execute("ALTER TABLE run_events ADD COLUMN actor TEXT NOT NULL DEFAULT 'local_operator_unverified'")
                 conn.execute("PRAGMA user_version=3")
-            elif version != 3:
+                version = 3
+            if version == 3:
+                conn.execute("""CREATE TABLE dispatch_jobs (
+                    id TEXT PRIMARY KEY, task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
+                    run_id TEXT NOT NULL UNIQUE REFERENCES runs(id), envelope TEXT NOT NULL,
+                    envelope_hash TEXT NOT NULL, proposer TEXT NOT NULL, approver TEXT,
+                    status TEXT NOT NULL CHECK(status IN ('pending_approval','queued','leased','reported','failed','cancelled','expired')),
+                    deadline INTEGER NOT NULL, lease_until INTEGER, lease_digest TEXT, worker_key TEXT,
+                    report TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                )""")
+                conn.execute("""CREATE TABLE dispatch_events (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL REFERENCES dispatch_jobs(id),
+                    action TEXT NOT NULL, status TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL
+                )""")
+                conn.execute("CREATE INDEX dispatch_events_job ON dispatch_events(job_id,seq)")
+                conn.execute("PRAGMA user_version=4")
+            elif version != 4:
                 raise TaskError("unsupported_schema")
             yield conn
             conn.commit()
@@ -127,6 +143,13 @@ class TaskStore:
                 raise TaskError("invalid_transition")
             now = timestamp()
             active = conn.execute("SELECT id FROM runs WHERE task_id=? AND status IN ('pending_approval','ready','running')", (task_id,)).fetchone()
+            dispatch = conn.execute("SELECT id FROM dispatch_jobs WHERE task_id=? AND status IN ('pending_approval','queued','leased')", (task_id,)).fetchone()
+            if dispatch and action == "close":
+                raise TaskError("active_run")
+            if dispatch and action == "cancel":
+                conn.execute("UPDATE dispatch_jobs SET status='cancelled',lease_digest=NULL,updated_at=? WHERE id=?", (now, dispatch["id"]))
+                conn.execute("INSERT INTO dispatch_events(job_id,action,status,actor,note,created_at) VALUES(?,?,?,?,?,?)",
+                             (dispatch["id"], "task_cancelled", "cancelled", actor, "Parent task cancelled; worker termination not guaranteed", now))
             if active and action == "close":
                 raise TaskError("active_run")
             if active and action == "cancel":

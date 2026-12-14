@@ -11,3 +11,5 @@ API: GET/POST /api/tasks/{uuid}/run; POST /api/tasks/{uuid}/run/transition (appr
 Before real AI/code execution: strengthen identity and enforce independent approvals, a separately isolated disposable worker with restricted filesystem/network and secrets, hard resource limits, independent validation, and narrowly scoped GitHub access. A successful deterministic check does not imply code correctness or permission to deploy.
 
  v0.5.2 introduces a separate Linux container prototype, not a replacement for the existing in-process run. See [sandbox](SANDBOX.md). No task approval automatically invokes Docker.
+
+ v0.5.3 optionally supersedes a ready in-process run with a separately approved isolated fixed-check dispatch. The existing in-process checker remains unchanged; its admin approval is not independent. See [dispatch](DISPATCH.md).

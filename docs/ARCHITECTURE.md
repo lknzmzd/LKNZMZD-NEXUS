@@ -13,3 +13,5 @@ Trust boundaries: browser / API, control plane / execution sandbox, GitHub / dep
  v0.5.1 adds local authenticated API access, CLI-managed accounts, revocable hashed-token sessions, role gates, and actor attribution. The local HTTP control plane is not production-ready.
 
  v0.5.2 adds a standalone trusted-worker prototype outside the web control plane. The launcher is intentionally absent from the app Docker build and does not receive API requests, credentials or task database access. See docs/SANDBOX.md and docs/ISOLATION_RESEARCH.md. Generated-code execution remains blocked.
+
+ v0.5.3 adds a disabled-by-default local dispatch queue and standalone worker client; the web process has no Docker socket or launcher. Independent account approval binds a versioned immutable envelope. One-time leases and report validation are transactional in SQLite schema v4. Reports are not attestation. See docs/DISPATCH.md.

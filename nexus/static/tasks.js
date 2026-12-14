@@ -66,6 +66,7 @@
       detail.append(note, controls);
     }
     await loadRun(t);
+    await loadDispatch(t);
     detail.append(text("h3","Audit trail"));
     for (const event of data.audit) detail.append(text("p", event.created_at + " · " + event.actor + " · " + event.action + " → " + event.to_status + (event.note ? " · " + event.note : ""), "audit-event"));
   }
@@ -101,6 +102,36 @@
       buttons.append(button);
     }
     detail.append(note,buttons);
+  }
+  async function loadDispatch(task) {
+    const path="/api/tasks/"+encodeURIComponent(task.id)+"/dispatch";
+    const data=await api(path);
+    detail.append(text("h3","Independent worker dispatch"),
+      text("p","Trusted fixed check only. Requires different proposer and approver accounts. Worker report is not an attestation.","muted"));
+    const j=data.job;
+    if (!data.enabled) detail.append(text("p","Worker disabled: local token and reviewed image ID must be configured.","muted"));
+    if(j){
+      detail.append(text("p",j.status.replaceAll("_"," "), "state"),
+        text("p","Proposer: "+j.proposer+" · Approver: "+(j.approver||"pending")),
+        text("p","Approved job digest: "+j.envelope_hash,"audit-event"),
+        text("pre",JSON.stringify(j.envelope,null,2)));
+      if(j.report) detail.append(text("pre",JSON.stringify(j.report,null,2)));
+      for(const event of data.events) detail.append(text("p",event.created_at+" · "+event.actor+" · "+event.action+" → "+event.status+" · "+event.note,"audit-event"));
+    }
+    const actions=[];
+    if(!j && data.enabled && task.status==="approved" && permitted("request")) actions.push("request");
+    if(j && ["pending_approval","queued","leased"].includes(j.status) && permitted("cancel")) actions.push("cancel");
+    if(j && data.enabled && j.status==="pending_approval" && permitted("approve") && j.proposer!==window.nexusActor) actions.push("approve");
+    if(!actions.length) return;
+    const note=document.createElement("textarea"); note.maxLength=500; note.placeholder="Dispatch decision note"; note.setAttribute("aria-label","Dispatch decision note");
+    const controls=document.createElement("div"); controls.className="task-actions";
+    for(const action of actions){
+      const button=text("button",{request:"Request isolated dispatch",approve:"Approve exact job digest",cancel:"Cancel dispatch"}[action]);button.type="button";
+      button.addEventListener("click",()=>{if(!note.value.trim()){status.textContent="Enter a dispatch decision note.";return;}
+        guard(async()=>{if(action==="request")await api(path,{note:note.value.trim()});else await api(path+"/decision",{action,note:note.value.trim(),envelope_hash:j.envelope_hash});await loadList();await loadDetail(task.id);});
+      });controls.append(button);
+    }
+    detail.append(note,controls);
   }
   async function guard(fn) {
     if (busy) return;

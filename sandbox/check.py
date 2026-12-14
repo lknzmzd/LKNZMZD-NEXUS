@@ -71,7 +71,7 @@ def probe():
         "cpu_quota": quota * 2 == period,
         "no_docker_socket": not Path("/var/run/docker.sock").exists() and not Path("/run/docker.sock").exists(),
         "no_known_host_secrets": all(key not in os.environ for key in
-            ("GITHUB_TOKEN", "GH_TOKEN", "OPENAI_API_KEY", "NEXUS_GITHUB_TOKEN", "NEXUS_SANDBOX_SENTINEL")),
+            ("GITHUB_TOKEN", "GH_TOKEN", "OPENAI_API_KEY", "NEXUS_GITHUB_TOKEN", "NEXUS_WORKER_TOKEN", "NEXUS_SANDBOX_SENTINEL")),
     }
 
 

@@ -15,3 +15,5 @@ Passwords use PBKDF2-HMAC-SHA256 with individual random 32-byte salts and 600,00
 All project, metrics, agent, task and run APIs require login; application health and static login page are public locally. Writes retain JSON/custom header/origin checks. Role checks and actor attribution occur server-side. User account management requires local filesystem/terminal access, not an HTTP endpoint. The audit is not tamper-proof against local database access. SQLite task schema v3 adds run-event actor attribution, preserving legacy rows as unverified. Keep both database files private, back them up while stopped, and never sync them through Git. Each laptop has independent accounts and sessions.
 
 Production deployment, TLS, stronger identity/revocation controls, independent approval enforcement, OS sandbox and real model execution remain deferred.
+
+ v0.5.3 independent dispatch approval is stricter than the in-process checker. Distinct accounts and authenticated historical approvals are required even for admins. See [dispatch](DISPATCH.md).
