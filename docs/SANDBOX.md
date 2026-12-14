@@ -33,3 +33,5 @@ A passing report requires the exact result schema, all worker probes true, confi
 Standard Docker shares the host kernel. It is not approved for hostile AI-generated code. v0.5.3 adds authenticated local dispatch and separate-account approval with durable leases. No independently attested evidence, encrypted remote gateway, per-job scoped GitHub credential, artifact signing or hard aggregate job budget exists yet. The local web app's v0.5.0 deterministic checker is still in-process; this prototype does not replace it or update the task DB. The standalone CLI report is not an authenticated task result. Before connecting any code-writing model, evaluate gVisor/Firecracker or disposable isolated VM, and test the actual worker host. Never treat a successful prototype test as production acceptance.
 
 See [isolation decision and threat model](ISOLATION_RESEARCH.md).
+
+ v0.5.4 explicitly selects runc for existing dispatch and inspects runtime identity; runsc is restricted to standalone feasibility experiments. See [advanced isolation](ADVANCED_ISOLATION.md).
