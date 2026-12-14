@@ -36,6 +36,8 @@ jobs:
         run: python -m pytest -q -s tests/test_sandbox.py tests/test_sandbox_live.py tests/test_dispatch_live.py
       - name: Baseline runtime feasibility
         run: python -m sandbox.feasibility --image-id "$NEXUS_SANDBOX_IMAGE_ID" --acknowledge-disposable-host
+      - name: Host-native baseline observation
+        run: python -m sandbox.host_experiment --image-id "$NEXUS_SANDBOX_IMAGE_ID" --acknowledge-disposable-host
       - name: Check that no prototype containers remain
         if: always()
         shell: bash

@@ -15,3 +15,5 @@ The standalone sandbox prototype is for a trusted disposable Linux worker or hos
  v0.5.3 adds a disabled-by-default local bearer-authenticated dispatch protocol with independent account approval and one-time leases. The web service never launches Docker. Do not enable on a production host or expose over a network. Reports authenticate a credential holder, not independently attest execution. See docs/DISPATCH.md.
 
  Advanced runtime feasibility tests never authorize generated code; explicit runtime selection and inspected configuration are not independent attestation. No remote worker access.
+
+ Host-native diagnostics are experimental, local and never authorize generated code. Sampled limits do not prove whole-runtime coverage or independent attestation. See docs/HOST_EVIDENCE.md.

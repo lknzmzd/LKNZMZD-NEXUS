@@ -15,7 +15,7 @@ client = TestClient(app, base_url="http://127.0.0.1:8000")
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.5.4"}
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.5.5"}
 
 
 def test_registry():

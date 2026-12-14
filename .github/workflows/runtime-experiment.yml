@@ -48,6 +48,8 @@ jobs:
           set -euo pipefail
           echo "gVisor provisioning outcome: $PROVISION_OUTCOME"
           python -m sandbox.feasibility --image-id "$NEXUS_RUNTIME_IMAGE" --acknowledge-disposable-host
+      - name: Host-native diagnostic experiment
+        run: python -m sandbox.host_experiment --image-id "$NEXUS_RUNTIME_IMAGE" --acknowledge-disposable-host
       - name: Verify no leftover containers
         if: always()
         shell: bash
