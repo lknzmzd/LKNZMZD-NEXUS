@@ -38,7 +38,7 @@ jobs:
           sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/nexus-gvisor.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
           sudo apt-get install -y --no-install-recommends runsc=20261130.0
           runsc --version
-          sudo runsc install --runtime=runsc --platform=systrap
+          sudo runsc install --runtime runsc -- --platform=systrap
           sudo systemctl restart docker
       - name: Compare exact runtimes without fallback
         shell: bash
