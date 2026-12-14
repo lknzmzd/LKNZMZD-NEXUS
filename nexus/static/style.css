@@ -18,3 +18,5 @@ header,footer{padding:1.2rem max(5vw,1rem);border-bottom:1px solid var(--line);d
 [hidden]{display:none!important}.login-panel{max-width:520px;margin:6vh auto;padding:2rem;background:var(--panel);border:1px solid var(--line);border-radius:12px}.login-panel .task-form{grid-template-columns:1fr}#session-user{color:var(--accent);font-weight:600}
 
 #task-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+
+#planning-payload,#planning-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;border:1px solid var(--line);padding:12px}#planning-confirm{width:auto}#planning-history{overflow-wrap:anywhere}
