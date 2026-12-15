@@ -10,6 +10,7 @@ import sqlite3
 from time import time
 from uuid import uuid4
 from nexus.repository_context import Collector
+from nexus.engineering_review import REVIEW_NAME, REVIEW_INSTRUCTIONS, SCHEMA as REVIEW_SCHEMA, validate_review
 
 import httpx
 
@@ -46,7 +47,7 @@ def digest(payload):
     return hashlib.sha256(canonical(payload).encode("ascii")).hexdigest()
 
 
-def make_payload(projects,repository,question,context_bundle=None):
+def make_payload(projects,repository,question,context_bundle=None,mode=None):
     if not isinstance(repository,str) or repository not in projects:
         raise PlanningError("repository_not_allowlisted")
     if not isinstance(question,str) or not question.strip() or len(question)>2000:
@@ -66,9 +67,12 @@ def make_payload(projects,repository,question,context_bundle=None):
         if context_bundle["repository"]!=repository:
             raise PlanningError("context_repository_mismatch")
         context["repository_context"]=context_bundle
-    return {"model":MODEL,"instructions":INSTRUCTIONS,"input":canonical(context),
+    if mode not in (None,"review") or (mode=="review" and context_bundle is None):
+        raise PlanningError("review_requires_selected_source")
+    review=mode=="review"
+    return {"model":MODEL,"instructions":REVIEW_INSTRUCTIONS if review else INSTRUCTIONS,"input":canonical(context),
             "tools":[],"store":False,"max_output_tokens":MAX_OUTPUT_TOKENS,
-            "text":{"format":{"type":"json_schema","name":"engineering_plan","strict":True,"schema":SCHEMA}}}
+            "text":{"format":{"type":"json_schema","name":REVIEW_NAME if review else "engineering_plan","strict":True,"schema":REVIEW_SCHEMA if review else SCHEMA}}}
 
 
 def usage_from(data):
@@ -80,7 +84,7 @@ def usage_from(data):
     return None
 
 
-def parse_response(data):
+def parse_response(data,payload=None):
     if not isinstance(data,dict):
         return {"status":"rejected","error":"invalid_provider_response","usage":None}
     usage=usage_from(data)
@@ -109,6 +113,12 @@ def parse_response(data):
         if len(texts)!=1 or not isinstance(texts[0],str) or len(texts[0])>12000:
             raise ValueError()
         result=json.loads(texts[0])
+        if payload and payload["text"]["format"]["name"]==REVIEW_NAME:
+            try:
+                result=validate_review(result,payload,SECRET_PATTERN)
+            except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError):
+                return failed("invalid_review_evidence")
+            return {"status":"completed","result":result,"usage":usage,"reported_model":model}
         if not isinstance(result,dict) or set(result)!=set(FIELDS):
             raise ValueError()
         if not isinstance(result["summary"],str) or not 1<=len(result["summary"])<=1800:
@@ -140,12 +150,14 @@ class Provider:
                             "Accept-Encoding":"identity"},content=canonical(payload).encode("ascii")) as response:
                         if response.status_code!=200:
                             return {"status":"rejected","error":"provider_http_error","usage":None}
+                        if response.headers.get("content-encoding","identity").lower()!="identity":
+                            return {"status":"rejected","error":"unexpected_content_encoding","usage":None}
                         raw=bytearray()
                         async for chunk in response.aiter_bytes(chunk_size=4096):
                             if len(raw)+len(chunk)>MAX_RESPONSE_BYTES:
                                 return {"status":"rejected","error":"response_too_large","usage":None}
                             raw.extend(chunk)
-                        return parse_response(json.loads(raw))
+                        return parse_response(json.loads(raw),payload)
         except (TimeoutError,httpx.HTTPError):
             return {"status":"uncertain","error":"provider_timeout_or_transport","usage":None}
         except (ValueError,UnicodeError,RecursionError):
@@ -207,10 +219,10 @@ class Planning:
                     r["status"]="uncertain"
             return {"enabled":True,"model":MODEL,"attempts_remaining":max(0,MAX_ATTEMPTS-count),"max_output_tokens":MAX_OUTPUT_TOKENS,"history":history}
 
-    def preview(self,actor,repository,question,context_bundle=None):
+    def preview(self,actor,repository,question,context_bundle=None,mode=None):
         if self.provider is None:
             raise PlanningError("disabled")
-        payload=make_payload(self.projects,repository,question,context_bundle)
+        payload=make_payload(self.projects,repository,question,context_bundle,mode)
         key=digest(payload)
         now=int(self.clock())
         request_id=str(uuid4())
@@ -226,10 +238,10 @@ class Planning:
         return {"id":request_id,"payload_hash":key,"payload":payload,"endpoint":ENDPOINT,
                 "expires_at":now+DRAFT_SECONDS,"notice":"Public non-sensitive data only; provider billing may apply."}
 
-    def reserve(self,actor,request_id,repository,question,expected_hash,context_bundle=None):
+    def reserve(self,actor,request_id,repository,question,expected_hash,context_bundle=None,mode=None):
         if self.provider is None:
             raise PlanningError("disabled")
-        payload=make_payload(self.projects,repository,question,context_bundle)
+        payload=make_payload(self.projects,repository,question,context_bundle,mode)
         key=digest(payload)
         now=int(self.clock())
         with self.transaction() as c:

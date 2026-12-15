@@ -44,6 +44,7 @@
       const input={repository:el("planning-project").value,question:el("planning-question").value};
       const commit=el("planning-commit").value.trim(),paths=el("planning-paths").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
       if(commit||paths.length){input.commit=commit;input.paths=paths;}
+      if(el("planning-mode").value){if(!commit||!paths.length)throw Error("Evidence review requires an exact commit and at least one file.");input.mode="review";}
       const d=await api("/api/planning/preview",input);
       draft={id:d.id,input,hash:d.payload_hash};
       el("planning-destination").textContent=d.endpoint+" · SHA-256 "+d.payload_hash;
@@ -51,13 +52,52 @@
       review.hidden=false;status.textContent="Review the exact payload and confirm before sending.";
     }catch(e){status.textContent=e.message;}finally{busy=false;controls();}
   });
+  function node(tag,value){const n=document.createElement(tag);n.textContent=value;return n;}
+  function showFindings(response){
+    const target=el("planning-findings");target.replaceChildren();
+    const r=response.result;
+    if(response.status!=="completed"||r?.assessment_status!=="unverified_hypotheses")return;
+    target.append(node("h3","Evidence-checked references · unverified engineering hypotheses"),
+      node("p",r.summary),node("p","Scope: "+r.scope.repository+" @ "+r.scope.commit+" · "+r.scope.paths.join(", ")));
+    for(const f of r.findings){
+      const card=document.createElement("article");card.className="review-finding";
+      const e=f.evidence;
+      card.append(node("h4",f.title),node("p","Suggested priority: "+f.priority+" · "+f.category),
+        node("p",f.rationale),node("p","Proposal: "+f.proposal),node("p","Verify: "+f.verification),
+        node("p","Literal source match: "+e.path+":"+e.start_line+"–"+e.end_line),
+        node("pre",e.excerpt));
+      const button=node("button","Prepare editable task draft");button.type="button";
+      button.addEventListener("click",()=>{
+        const task=el("task-form");
+        if(task.hidden||el("task-submit").disabled){status.textContent="Task editor not ready.";return;}
+        const title=task.elements.namedItem("title"),description=task.elements.namedItem("description");
+        if(title.value.trim()||description.value.trim()){status.textContent="Save or clear the existing task draft first.";return;}
+        const repository=el("task-repository");
+        if(!Array.from(repository.options).some(o=>o.value===r.scope.repository)){status.textContent="Repository no longer available.";return;}
+        repository.value=r.scope.repository;
+        title.value=f.title;
+        description.value=["UNVERIFIED AI HYPOTHESIS — human review required","Suggested priority: "+f.priority+" / "+f.category,
+          "Planning request: "+response.id,"Commit: "+r.scope.commit,"Reference: "+e.path+":"+e.start_line+"-"+e.end_line,
+          "Blob: "+e.blob_sha,"Rationale: "+f.rationale,"Proposed work: "+f.proposal,"Verification: "+f.verification].join("\n");
+        task.elements.namedItem("max_cost_cents").value="0";
+        el("task-status").textContent="Editable draft only. Review all fields, then create a pending task manually. No approval or execution.";
+        title.focus();task.scrollIntoView({block:"start"});
+      });
+      card.append(button);target.append(card);
+    }
+    if(!r.findings.length)target.append(node("p","No supported findings proposed. This does not certify the selected files."));
+    target.append(node("h4","Unknowns and limitations"));
+    for(const unknown of r.unknowns)target.append(node("p",unknown));
+  }
   send.addEventListener("click",async()=>{
     if(busy||!draft||!confirm.checked||!enabled)return;
     const d=draft;busy=true;controls();
+    el("planning-findings").replaceChildren();
     const result=el("planning-result");result.hidden=false;result.textContent="Request in progress…";
     try{
       const response=await api("/api/planning/"+d.id+"/send",{...d.input,payload_hash:d.hash,confirm_public_data:true});
       result.textContent="UNVERIFIED AI SUGGESTIONS — NOT AUTHORIZED FOR EXECUTION\n"+JSON.stringify(response,null,2);
+      showFindings(response);
     }catch(e){result.textContent="Request failed or outcome uncertain. Do not automatically retry. "+e.message;}
     finally{reset();busy=false;try{await refresh();}catch(e){status.textContent=e.message;}controls();}
   });

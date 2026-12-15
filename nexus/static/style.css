@@ -20,3 +20,5 @@ header,footer{padding:1.2rem max(5vw,1rem);border-bottom:1px solid var(--line);d
 #task-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 
 #planning-payload,#planning-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;border:1px solid var(--line);padding:12px}#planning-confirm{width:auto}#planning-history{overflow-wrap:anywhere}
+
+.review-finding{border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0;overflow-wrap:anywhere}.review-finding pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}

@@ -29,6 +29,8 @@ def planning_router(planning,require):
             raise HTTPException(503,"disabled")
         # Validate question and repository before any external traffic.
         operation(lambda:make_payload(planning.projects,data["repository"],data["question"]))
+        if "mode" in data and (data["mode"]!="review" or "commit" not in data or "paths" not in data):
+            raise HTTPException(422,"review_requires_selected_source")
         if "commit" not in data and "paths" not in data:
             return None
         if "commit" not in data or "paths" not in data:
@@ -46,23 +48,23 @@ def planning_router(planning,require):
     async def preview(request:Request,principal:Principal=Depends(require)):
         principal.permit("request")
         data=await bounded_json(request,16384)
-        if set(data) not in ({"repository","question"},{"repository","question","commit","paths"}):
+        if set(data) not in ({"repository","question"},{"repository","question","commit","paths"},{"repository","question","commit","paths","mode"}):
             raise HTTPException(400,"Invalid preview request")
         bundle=await context(data)
-        return await run_in_threadpool(operation,lambda:planning.preview(principal.actor,data["repository"],data["question"],bundle))
+        return await run_in_threadpool(operation,lambda:planning.preview(principal.actor,data["repository"],data["question"],bundle,data.get("mode")))
 
     @router.post("/{request_id}/send",dependencies=[Depends(protect_write)])
     async def send(request_id:UUID,request:Request,principal:Principal=Depends(require)):
         principal.permit("request")
         data=await bounded_json(request,16384)
         required={"repository","question","payload_hash","confirm_public_data"}
-        if set(data) not in (required,required|{"commit","paths"}) or data["confirm_public_data"] is not True:
+        if set(data) not in (required,required|{"commit","paths"},required|{"commit","paths","mode"}) or data["confirm_public_data"] is not True:
             raise HTTPException(400,"Explicit public-data confirmation required")
         if not isinstance(data["payload_hash"],str) or len(data["payload_hash"])!=64:
             raise HTTPException(400,"Invalid payload hash")
         rid=str(request_id)
         bundle=await context(data)
-        payload=await run_in_threadpool(operation,lambda:planning.reserve(principal.actor,rid,data["repository"],data["question"],data["payload_hash"],bundle))
+        payload=await run_in_threadpool(operation,lambda:planning.reserve(principal.actor,rid,data["repository"],data["question"],data["payload_hash"],bundle,data.get("mode")))
         # A cancelled request or process crash may leave an uncertain reservation. Never retry.
         outcome=await planning.provider.request(payload)
         return await run_in_threadpool(operation,lambda:planning.finish(rid,outcome))
