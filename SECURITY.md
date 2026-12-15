@@ -21,3 +21,5 @@ The standalone sandbox prototype is for a trusted disposable Linux worker or hos
  v0.5.7 read-only planning sends only explicitly reviewed static public registry metadata and operator text to the fixed OpenAI Responses endpoint. No automatic context retrieval or tools. Provider disabled by default; local request caps are not a dollar cap. Model results are untrusted and cannot authorize execution. See docs/AI_PLANNING.md.
 
  v0.5.8 adds optional anonymous public Git object reads, explicit file selection, strict path/type/size/secret checks and re-fetch before digest verification. No GitHub token is used by this collector. Filters are not DLP; operator review remains mandatory.
+
+ v0.5.9 adds an optional evidence-review schema. Exact line excerpts are verified against approved source, but findings remain unverified hypotheses. The browser only prefills an editable task form after an explicit click; task creation and approval remain separate. No model execution authority.
