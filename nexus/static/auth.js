@@ -41,7 +41,7 @@
       window.nexusActor='user:'+user.username;
       el("session-user").textContent=user.username+" · "+user.role;
       el("workspace").hidden=false;
-      for(const src of ["dashboard.js","monitor.js","tasks.js","planning.js"]){
+      for(const src of ["dashboard.js","monitor.js","tasks.js","planning.js","reviews.js"]){
         const script=document.createElement("script");script.src="/static/"+src;document.head.append(script);
       }
       setInterval(async()=>{

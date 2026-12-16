@@ -59,7 +59,7 @@
     if(response.status!=="completed"||r?.assessment_status!=="unverified_hypotheses")return;
     target.append(node("h3","Evidence-checked references · unverified engineering hypotheses"),
       node("p",r.summary),node("p","Scope: "+r.scope.repository+" @ "+r.scope.commit+" · "+r.scope.paths.join(", ")));
-    for(const f of r.findings){
+    for(const [index,f] of r.findings.entries()){
       const card=document.createElement("article");card.className="review-finding";
       const e=f.evidence;
       card.append(node("h4",f.title),node("p","Suggested priority: "+f.priority+" · "+f.category),
@@ -83,7 +83,42 @@
         el("task-status").textContent="Editable draft only. Review all fields, then create a pending task manually. No approval or execution.";
         title.focus();task.scrollIntoView({block:"start"});
       });
-      card.append(button);target.append(card);
+      card.append(button);
+      const receipt=response.review_receipts?.[index];
+      if(receipt){
+        const label=document.createElement("label"), consent=document.createElement("input");
+        consent.type="checkbox";
+        label.append(consent,document.createTextNode(" I confirm this finding and excerpt are non-sensitive public data; retain them and share with local reviewers."));
+        const submit=node("button","Submit for independent review");submit.type="button";submit.disabled=true;
+        const revise=node("button","Revise rejected review");revise.type="button";revise.disabled=true;
+        const feedback=node("p","");
+        let submitting=false,consumed=false;
+        const update=()=>{submit.disabled=revise.disabled=!consent.checked||submitting||consumed;};
+        consent.addEventListener("change",update);
+        async function retain(revision){
+          if(!consent.checked||submitting||consumed)return;
+          submitting=true;update();
+          try{
+            let path="/api/reviews",body={receipt,confirm_public_retention:true};
+            if(revision){
+              const rows=(await api("/api/reviews")).items.filter(x=>x.owner===window.nexusActor&&x.state==="rejected"&&x.repository===r.scope.repository);
+              if(!rows.length)throw Error("No rejected reviews for this repository.");
+              const options=rows.map(x=>x.id+" (revision "+x.revision+")").join("\n");
+              const id=window.prompt("Enter the ID of the rejected review to revise:\n"+options);
+              if(id===null)return;
+              const row=rows.find(x=>x.id===id.trim());
+              if(!row)throw Error("Select an exact rejected review ID.");
+              path+="/"+row.id+"/revise";body.expected_revision=row.revision;
+            }
+            const result=await api(path,body);consumed=true;
+            feedback.textContent="Submitted review "+result.id+" · pending independent decision.";
+            window.dispatchEvent(new Event("nexus-reviews-changed"));
+          }catch(e){feedback.textContent=e.message;}finally{submitting=false;update();}
+        }
+        submit.addEventListener("click",()=>retain(false));revise.addEventListener("click",()=>retain(true));
+        card.append(label,submit,revise,feedback);
+      }
+      target.append(card);
     }
     if(!r.findings.length)target.append(node("p","No supported findings proposed. This does not certify the selected files."));
     target.append(node("h4","Unknowns and limitations"));
@@ -96,7 +131,7 @@
     const result=el("planning-result");result.hidden=false;result.textContent="Request in progress…";
     try{
       const response=await api("/api/planning/"+d.id+"/send",{...d.input,payload_hash:d.hash,confirm_public_data:true});
-      result.textContent="UNVERIFIED AI SUGGESTIONS — NOT AUTHORIZED FOR EXECUTION\n"+JSON.stringify(response,null,2);
+      result.textContent="UNVERIFIED AI SUGGESTIONS — NOT AUTHORIZED FOR EXECUTION\n"+JSON.stringify({...response,review_receipts:undefined},null,2);
       showFindings(response);
     }catch(e){result.textContent="Request failed or outcome uncertain. Do not automatically retry. "+e.message;}
     finally{reset();busy=false;try{await refresh();}catch(e){status.textContent=e.message;}controls();}

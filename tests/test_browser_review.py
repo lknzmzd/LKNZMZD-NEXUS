@@ -1,0 +1,118 @@
+"""Real Chromium, actual application routes, isolated local databases and mocked external APIs."""
+import os
+import socket
+import threading
+import time
+import importlib
+
+import httpx
+import pytest
+import uvicorn
+
+pytestmark=pytest.mark.skipif(os.getenv("NEXUS_BROWSER_LIVE")!="1",reason="optional Chromium acceptance")
+
+
+def test_review_browser_workflow(tmp_path,monkeypatch):
+    from playwright.sync_api import sync_playwright,expect
+    from nexus.planning import Planning,Provider
+    from tests.test_planning import response,REPO
+    from tests.test_engineering_review import RESULT
+    from tests.test_repository_context import collector,fixture,COMMIT
+
+    title="<img src=x onerror=alert(1)>"
+    result={**RESULT,"findings":[{**RESULT["findings"][0],"title":title}]}
+    calls=[]
+    def mock(req):
+        calls.append(req)
+        return httpx.Response(200,json=response(result))
+    monkeypatch.setenv("NEXUS_DATA_DIR",str(tmp_path))
+    monkeypatch.delenv("NEXUS_WORKER_TOKEN",raising=False)
+    monkeypatch.setattr(Planning,"from_env",classmethod(lambda cls,path,projects:
+        cls(path,projects,Provider("fixture-only-key",transport=httpx.MockTransport(mock)),collector=collector(fixture()))))
+    monkeypatch.setattr("nexus.auth.ITERATIONS",1000)
+    module=importlib.import_module("nexus.app")
+    monkeypatch.setattr(module.github,"snapshot",lambda repo:{"state":"unavailable","error":"Mocked for browser acceptance"})
+    for username,role in (("operator","operator"),("reviewer","reviewer"),("viewer","viewer")):
+        module.auth.set_user(username,role,"fixture-password-123")
+    listener=socket.socket()
+    listener.bind(("127.0.0.1",0))
+    listener.listen(32)
+    url=f"http://127.0.0.1:{listener.getsockname()[1]}"
+    server=uvicorn.Server(uvicorn.Config(module.app,log_level="warning",access_log=False,proxy_headers=False))
+    thread=threading.Thread(target=server.run,kwargs={"sockets":[listener]},daemon=True)
+    thread.start()
+    try:
+        until=time.monotonic()+10
+        while not server.started and time.monotonic()<until:
+            time.sleep(.02)
+        assert server.started
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            errors=[]
+            def login(user):
+                page=browser.new_page()
+                page.on("pageerror",lambda e:errors.append(str(e)))
+                page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(url+"/") else route.abort())
+                page.goto(url)
+                page.locator("#login-form input[name=username]").fill(user)
+                page.locator("#login-form input[name=password]").fill("fixture-password-123")
+                page.locator("#login-form button").click()
+                expect(page.locator("#session-user")).to_contain_text(user)
+                return page
+            op=login("operator")
+            expect(op.locator("#planning-form")).to_be_visible()
+            expect(op.locator("#task-submit")).to_be_enabled()
+            op.locator("#planning-project").select_option(REPO)
+            op.locator("#planning-question").fill("Review test coverage")
+            op.locator("#planning-mode").select_option("review")
+            op.locator("#planning-commit").fill(COMMIT)
+            op.locator("#planning-paths").fill("README.md")
+            op.get_by_role("button",name="Review exact outbound payload").click()
+            expect(op.locator("#planning-review")).to_be_visible()
+            assert not calls
+            op.locator("#planning-confirm").check()
+            op.locator("#planning-send").click()
+            finding=op.locator("#planning-findings article")
+            expect(finding.locator("h4")).to_have_text(title)
+            assert finding.locator("img").count()==0
+            assert op.request.get(url+"/api/reviews").json()["items"]==[]
+            assert op.request.get(url+"/api/tasks").json()["total"]==0
+            task_title=op.locator("#task-form input[name=title]")
+            task_title.fill("Existing manual draft")
+            finding.get_by_role("button",name="Prepare editable task draft").click()
+            expect(task_title).to_have_value("Existing manual draft")
+            task_title.fill("")
+            finding.get_by_role("button",name="Prepare editable task draft").click()
+            expect(task_title).to_have_value(title)
+            assert op.request.get(url+"/api/tasks").json()["total"]==0
+            op.locator("#task-submit").click()
+            expect(op.locator("#task-detail")).to_contain_text("pending approval")
+            tasks=op.request.get(url+"/api/tasks").json()
+            assert tasks["total"]==1 and tasks["items"][0]["status"]=="pending_approval"
+            submit=finding.get_by_role("button",name="Submit for independent review")
+            expect(submit).to_be_disabled()
+            finding.get_by_role("checkbox").check()
+            submit.click()
+            expect(op.locator("#review-list article")).to_contain_text("pending")
+            assert op.get_by_role("button",name="Accept hypothesis for further work").count()==0
+            reviewer=login("reviewer")
+            expect(reviewer.locator("#planning-form")).to_be_hidden()
+            expect(reviewer.locator("#task-form")).to_be_hidden()
+            review=reviewer.locator("#review-list article")
+            expect(review).to_contain_text(title)
+            review.get_by_role("textbox",name="Review reasoning").fill("Need more test evidence.")
+            review.get_by_role("button",name="Reject finding").click()
+            expect(review).to_contain_text("rejected")
+            viewer=login("viewer")
+            expect(viewer.locator("#review-panel")).to_be_hidden()
+            expect(viewer.locator("#planning-form")).to_be_hidden()
+            expect(viewer.locator("#task-form")).to_be_hidden()
+            assert viewer.request.get(url+"/api/reviews").status==403
+            assert len(calls)==1
+            assert not errors,errors
+            browser.close()
+    finally:
+        server.should_exit=True
+        thread.join(timeout=10)
+        listener.close()
+    assert not thread.is_alive()
