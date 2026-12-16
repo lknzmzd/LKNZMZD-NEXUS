@@ -13,6 +13,7 @@ from nexus.repository_context import Collector
 from nexus.engineering_review import REVIEW_NAME, REVIEW_INSTRUCTIONS, SCHEMA as REVIEW_SCHEMA, validate_review
 
 import httpx
+from nexus.critique_schema import NAME as CRITIQUE_NAME, validate as validate_critique
 
 ENDPOINT="https://api.openai.com/v1/responses"
 MODEL="gpt-6-luna"
@@ -113,6 +114,12 @@ def parse_response(data,payload=None):
         if len(texts)!=1 or not isinstance(texts[0],str) or len(texts[0])>12000:
             raise ValueError()
         result=json.loads(texts[0])
+        if payload and payload["text"]["format"]["name"]==CRITIQUE_NAME:
+            try:
+                result=validate_critique(result,payload,SECRET_PATTERN)
+            except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError):
+                return failed("invalid_critique_evidence")
+            return {"status":"completed","result":result,"usage":usage,"reported_model":model}
         if payload and payload["text"]["format"]["name"]==REVIEW_NAME:
             try:
                 result=validate_review(result,payload,SECRET_PATTERN)
