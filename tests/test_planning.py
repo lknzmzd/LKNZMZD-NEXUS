@@ -170,3 +170,32 @@ def test_configuration_fail_closed(tmp_path,monkeypatch):
     assert Planning.from_env(tmp_path/"p.db",PROJECTS).provider is None
     monkeypatch.setenv("NEXUS_AI_MODEL",MODEL)
     assert Planning.from_env(tmp_path/"p.db",PROJECTS).provider is not None
+
+
+@pytest.mark.parametrize("code,category",[(400,"request_invalid"),(401,"authentication"),(403,"access_denied"),(404,"model_or_endpoint_unavailable"),(429,"rate_or_quota"),(503,"provider_error")])
+def test_provider_category_is_sanitized(tmp_path,code,category):
+    p,c,calls=build(tmp_path,handler=lambda req:httpx.Response(code,content=b"private provider response"))
+    d=preview(c)
+    result=send(c,d).json()
+    assert result["status"]=="rejected" and result["http_status"]==code
+    assert result["provider_category"]==category
+    assert "private provider response" not in str(result)
+    assert send(c,d).status_code==409 and len(calls)==1
+
+
+@pytest.mark.parametrize("raw",[b'{"model":"a","model":"b"}',b'{"usage":NaN}',b'{"usage":Infinity}'])
+def test_noncanonical_provider_envelope(tmp_path,raw):
+    p,c,calls=build(tmp_path,handler=lambda req:httpx.Response(200,content=raw))
+    assert send(c,preview(c)).json()["error"]=="invalid_provider_response"
+
+
+def test_duplicate_structured_output_is_rejected():
+    data=response()
+    data["output"][0]["content"][0]["text"]='{"summary":"first",'+json.dumps(RESULT)[1:]
+    assert parse_response(data)["status"]=="rejected"
+
+
+@pytest.mark.parametrize("usage",[None,{"input_tokens":True,"output_tokens":1,"total_tokens":2},{"input_tokens":100,"output_tokens":30,"total_tokens":129}])
+def test_unknown_usage_is_not_zero(usage):
+    result=parse_response({**response(),"usage":usage})
+    assert result["status"]=="completed" and result["usage"] is None

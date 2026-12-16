@@ -37,6 +37,8 @@ def test_real_fault_cleanup(mode,expected,timeout):
 
     if mode == "memory":
         assert report["termination"] == {"exit_code":137,"oom_killed":True}, report
+        assert report["termination_observation"]["state"]=="observed"
+        assert report["termination_observation"]["samples"][-1] is True
 
 
 def test_plan_time_budget_is_not_overridden():

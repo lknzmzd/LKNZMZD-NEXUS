@@ -10,7 +10,8 @@ import stat
 import subprocess
 import sys
 import tempfile
-from time import monotonic, sleep, time
+from time import monotonic, sleep, time, time_ns
+from sandbox.termination import observe_termination
 from concurrent.futures import ThreadPoolExecutor
 from sandbox.host_evidence import snapshot, plan_digest, validate_binding
 from sandbox.resource_evidence import FAULTS, scope_observation, summarize
@@ -239,15 +240,20 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", ru
         report = {"status": "failed", "image_id": image, "cleanup": "unverified", "execution_timeout_seconds": timeout}
         created = False
         attempted = False
+        started_ns = None
         try:
             attempted = True
             cid = call(args).decode().strip()
             if not re.fullmatch(r"[a-f0-9]{64}", cid):
                 raise SandboxFailure("container_id_invalid")
             created = True
-            verify_config(json.loads(call(["container", "inspect", name])), image, runtime=runtime, observe=observe)
+            inspected=json.loads(call(["container", "inspect", cid]))
+            verify_config(inspected, image, runtime=runtime, observe=observe)
+            if inspected[0].get("Id")!=cid:
+                raise SandboxFailure("container_identity_mismatch")
+            started_ns=time_ns()
             raw = (observed_start(call,cid,image,runtime,name,plan,payload,timeout,report,resource_fault) if observe else
-                   call(["start","--attach","--interactive",name],payload=payload,timeout=timeout,cap=MAX_OUTPUT))
+                   call(["start","--attach","--interactive",cid],payload=payload,timeout=timeout,cap=MAX_OUTPUT))
             if resource_fault:
                 if raw.strip()!=b'{"fixture":"completed"}':
                     raise SandboxFailure("fixture_output_invalid")
@@ -262,16 +268,13 @@ def run_check(image, plan, *, timeout=10, socket_path="/var/run/docker.sock", ru
             report["error"] = str(error)
             if observe:
                 report["diagnostic"] = classify_failure(error.output) if str(error)=="nonzero_exit" else {"stage":"policy_or_runtime_check"}
-            if created and str(error) == "nonzero_exit":
-                try:
-                    state = json.loads(call(["container", "inspect", "--format", "{{json .State}}", name]))
-                    if (state["Status"] == "exited" and state["Running"] is False
-                            and type(state["ExitCode"]) is int and type(state["OOMKilled"]) is bool):
-                        report["termination"] = {"exit_code": state["ExitCode"], "oom_killed": state["OOMKilled"]}
-                        if observe and report["diagnostic"]["stage"]=="execution_unclassified" and state.get("Error"):
-                            report["diagnostic"]={"stage":"runtime_error_reported"}
-                except (SandboxFailure, ValueError, UnicodeError, KeyError, TypeError):
-                    pass
+            if created and str(error) == "nonzero_exit" and started_ns is not None:
+                termination,runtime_error,observations=observe_termination(call,cid,image,runtime,started_ns,error_type=SandboxFailure)
+                report["termination_observation"]=observations
+                if termination is not None:
+                    report["termination"]=termination
+                if observe and report["diagnostic"]["stage"]=="execution_unclassified" and runtime_error:
+                    report["diagnostic"]={"stage":"runtime_error_reported"}
         except (ValueError, UnicodeError):
             report["error"] = "invalid_runtime_response"
         finally:
