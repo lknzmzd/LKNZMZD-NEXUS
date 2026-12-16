@@ -63,7 +63,8 @@ def review_router(reviews,require):
     @router.post("/{rid}/delete",dependencies=[Depends(protect_write)])
     async def delete(rid:UUID,request:Request,principal:Principal=Depends(require)):
         access(principal)
-        if await bounded_json(request,128)!={"confirm":True}:
+        data=await bounded_json(request,128)
+        if set(data)!={"confirm"} or data["confirm"] is not True:
             raise HTTPException(400,"Explicit deletion confirmation required")
         return await run_in_threadpool(operation,lambda:reviews.delete(str(rid),principal.actor,principal.role))
 

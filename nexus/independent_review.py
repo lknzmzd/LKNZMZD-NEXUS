@@ -143,10 +143,10 @@ class Reviews:
             raise ReviewError("receipt_consumed") from None
 
     def submit(self,actor,receipt,rid=None,expected_revision=None):
-        record=self.verify_receipt(actor,receipt)
-        now=int(self.clock())
-        repo=record["scope"]["repository"]
         with self.transaction() as c:
+            record=self.verify_receipt(actor,receipt)
+            now=int(self.clock())
+            repo=record["scope"]["repository"]
             if rid is None:
                 if c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]>=CAPACITY:
                     raise ReviewError("review_capacity")
@@ -170,6 +170,8 @@ class Reviews:
     def decide(self,rid,actor,role,revision,record_hash,decision,note):
         if role not in ("reviewer","admin"):
             raise ReviewError("permission_denied")
+        if type(revision) is not int or decision not in ("accepted","rejected"):
+            raise ReviewError("invalid_decision")
         try:
             bounded_text(note,500)
         except (ValueError,UnicodeError):
