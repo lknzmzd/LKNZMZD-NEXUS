@@ -17,6 +17,7 @@ def test_review_browser_workflow(tmp_path,monkeypatch):
     from nexus.planning import Planning,Provider
     from tests.test_planning import response,REPO
     from tests.test_engineering_review import RESULT
+    from tests.test_critique import CRITIQUE
     from tests.test_repository_context import collector,fixture,COMMIT
 
     title="<img src=x onerror=alert(1)>"
@@ -24,8 +25,11 @@ def test_review_browser_workflow(tmp_path,monkeypatch):
     calls=[]
     def mock(req):
         calls.append(req)
-        return httpx.Response(200,json=response(result))
+        import json
+        payload=json.loads(req.content)
+        return httpx.Response(200,json=response(CRITIQUE if payload['text']['format']['name']=='engineering_critique' else result))
     monkeypatch.setenv("NEXUS_DATA_DIR",str(tmp_path))
+    monkeypatch.setenv("NEXUS_AI_CRITIQUE","1")
     monkeypatch.delenv("NEXUS_WORKER_TOKEN",raising=False)
     monkeypatch.setattr(Planning,"from_env",classmethod(lambda cls,path,projects:
         cls(path,projects,Provider("fixture-only-key",transport=httpx.MockTransport(mock)),collector=collector(fixture()))))
@@ -100,6 +104,18 @@ def test_review_browser_workflow(tmp_path,monkeypatch):
             expect(reviewer.locator("#task-form")).to_be_hidden()
             review=reviewer.locator("#review-list article")
             expect(review).to_contain_text(title)
+            review.get_by_role("button",name="Preview AI critique").click()
+            expect(review.get_by_role("button",name="Send approved critique")).to_be_disabled()
+            assert len(calls)==1
+            review.get_by_text("I confirm this exact outbound payload",exact=False).locator("input").check()
+            review.get_by_role("button",name="Send approved critique").click()
+            expect(review.get_by_text("CORRELATED, UNVERIFIED CRITIQUE",exact=False)).to_be_visible()
+            assert len(calls)==2
+            assert reviewer.request.get(url+"/api/reviews").json()["items"][0]["critiques"]==[]
+            review.get_by_text("I confirm the returned critique",exact=False).locator("input").check()
+            review.get_by_role("button",name="Retain critique").click()
+            expect(review.get_by_text("Retained critique · revision 1",exact=False)).to_be_visible()
+            assert reviewer.request.get(url+"/api/reviews").json()["items"][0]["state"]=="pending"
             review.get_by_role("textbox",name="Review reasoning").fill("Need more test evidence.")
             review.get_by_role("button",name="Reject finding").click()
             expect(review).to_contain_text("rejected")
@@ -108,7 +124,7 @@ def test_review_browser_workflow(tmp_path,monkeypatch):
             expect(viewer.locator("#planning-form")).to_be_hidden()
             expect(viewer.locator("#task-form")).to_be_hidden()
             assert viewer.request.get(url+"/api/reviews").status==403
-            assert len(calls)==1
+            assert len(calls)==2
             assert not errors,errors
             browser.close()
     finally:

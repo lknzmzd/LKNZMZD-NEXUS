@@ -18,6 +18,7 @@
 | 0.5.9 | Engineering review | Structured hypotheses, exact source line/excerpt validation, suggested priorities and manual task drafts |
 | Separate track | Execution security integration | Stronger isolation benchmark, independently attested evidence, encrypted worker transport, hard aggregate budgets, scoped credentials; one approved issue to a tested PR |
 | 0.6.0 | Independent human review | Explicit evidence retention, separate account decisions, revision history and browser smoke tests; no execution authority |
+| 0.6.1 | AI critique | Separate opt-in budget, exact retained revision and excerpt validation, explicit retention; correlated advice only |
 | 0.7 | Project memory | Provenance, retention and deletion controls |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |
 | 0.9 | JARVIS integration | Scoped authentication and safe command interface |

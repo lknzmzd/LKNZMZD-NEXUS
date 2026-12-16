@@ -99,11 +99,28 @@ class Reviews:
                     PRIMARY KEY(request_id,finding_index)
                 )""")
                 c.execute("PRAGMA user_version=1")
-            elif version!=1:
+                version=1
+            if version==1:
+                c.execute("""CREATE TABLE critique_attempts (
+                    id TEXT PRIMARY KEY, actor TEXT NOT NULL, review_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL, record_hash TEXT NOT NULL, payload_hash TEXT NOT NULL,
+                    status TEXT NOT NULL, created INTEGER NOT NULL, attempted INTEGER, finished INTEGER,
+                    result_hash TEXT, usage TEXT, error TEXT, reported_model TEXT
+                )""")
+                c.execute("CREATE INDEX critique_attempt_time ON critique_attempts(attempted)")
+                c.execute("""CREATE TABLE critiques (
+                    id TEXT PRIMARY KEY, review_id TEXT NOT NULL, revision INTEGER NOT NULL,
+                    record_hash TEXT NOT NULL, actor TEXT NOT NULL, result TEXT NOT NULL,
+                    result_hash TEXT NOT NULL, reported_model TEXT NOT NULL, retained INTEGER NOT NULL,
+                    FOREIGN KEY(review_id,revision) REFERENCES revisions(review_id,revision) ON DELETE CASCADE
+                )""")
+                c.execute("PRAGMA user_version=2")
+            elif version!=2:
                 raise ReviewError("unsupported_schema")
             now=int(self.clock())
             c.execute("DELETE FROM reviews WHERE expires<=?",(now,))
             c.execute("DELETE FROM used_receipts WHERE expires<=?",(now,))
+            c.execute("DELETE FROM critique_attempts WHERE created<=? AND (attempted IS NULL OR attempted<=?)",(now-RETENTION_SECONDS,now-RETENTION_SECONDS))
             yield c
             c.commit()
         except BaseException:
@@ -129,7 +146,14 @@ class Reviews:
             if digest(item["record"])!=item["record_hash"]:
                 raise ReviewError("record_integrity_mismatch")
             versions.append(item)
-        return {**dict(row),"revisions":versions,"execution_authorized":False}
+        critiques=[]
+        for item in c.execute("SELECT * FROM critiques WHERE review_id=? ORDER BY retained,id",(row["id"],)):
+            entry=dict(item)
+            entry["result"]=json.loads(entry["result"])
+            if digest(entry["result"])!=entry["result_hash"]:
+                raise ReviewError("record_integrity_mismatch")
+            critiques.append(entry)
+        return {**dict(row),"revisions":versions,"critiques":critiques,"execution_authorized":False}
 
     def list(self,actor,role):
         with self.transaction() as c:

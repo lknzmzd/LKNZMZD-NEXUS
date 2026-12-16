@@ -16,7 +16,7 @@ def operation(fn):
         status={"not_found":404,"permission_denied":403,"self_review_denied":403,
                 "receipt_expired":409,"receipt_consumed":409,"revision_conflict":409,
                 "revision_limit":409,"record_integrity_mismatch":409,"review_capacity":409,
-                "unsupported_schema":503}.get(str(exc),422)
+                "unsupported_schema":503,"critique_disabled":503,"critique_budget":429,"preview_limit":429,"critique_in_progress":409}.get(str(exc),422)
         raise HTTPException(status,str(exc)) from None
     except (sqlite3.Error,OSError):
         raise HTTPException(503,"Review storage unavailable") from None

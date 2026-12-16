@@ -2,7 +2,7 @@
 
 Self-hosted AI engineering and infrastructure intelligence platform.
 
-## v0.6.0 — Independent Human Review (development preview)
+## v0.6.1 — Correlated AI Critique (development preview)
 
 Local command centre with live application health, an approved public repository registry and GitHub REST snapshots: recent commits, issues, pull requests, default-branch CI runs and releases. Local read-only CPU, memory, storage, uptime and process monitoring is now available. Persistent local task planning, approvals and audit events are available. Separate run requests, approvals, cancellation and a fixed metadata checker are available. Local login, revocable sessions and role-based task permissions are available. Optional authenticated read-only AI planning is disabled by default. No AI-powered code execution, remote server monitoring or production deployment is implemented.
 
@@ -61,3 +61,5 @@ Optional commit-pinned public file context for AI planning: [repository context]
 See [engineering review](docs/ENGINEERING_REVIEW.md) for checked source references and manual task drafts.
 
 See [independent review](docs/INDEPENDENT_REVIEW.md) for retention, separate account decisions and browser acceptance.
+
+See [AI critique](docs/AI_CRITIQUE.md) for the separately enabled second-pass workflow.

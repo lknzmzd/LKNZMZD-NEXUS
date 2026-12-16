@@ -25,3 +25,5 @@ The standalone sandbox prototype is for a trusted disposable Linux worker or hos
  v0.5.9 adds an optional evidence-review schema. Exact line excerpts are verified against approved source, but findings remain unverified hypotheses. The browser only prefills an editable task form after an explicit click; task creation and approval remain separate. No model execution authority.
 
  v0.6.0 adds local signed, short-lived review receipts and explicit retention of selected public findings. Separate reviewer accounts decide on exact revisions; acceptance does not authorize execution. See docs/INDEPENDENT_REVIEW.md.
+
+ v0.6.1 AI critique is separately opt-in, read-only and bound to the exact pending review revision; same-model agreement is not independent proof. No automatic decision or execution.
