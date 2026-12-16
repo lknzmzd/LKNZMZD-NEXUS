@@ -16,6 +16,8 @@ from nexus.dispatch import Dispatch
 from nexus.dispatch_api import dispatch_router
 from nexus.planning import Planning
 from nexus.planning_api import planning_router
+from nexus.independent_review import Reviews
+from nexus.independent_review_api import review_router
 
 ROOT = Path(__file__).resolve().parent
 PROJECTS = json.loads((ROOT / "projects.json").read_text(encoding="utf-8"))
@@ -30,7 +32,9 @@ app.include_router(auth_router(auth))
 store = default_store()
 app.include_router(task_router(github.allowed, store, auth.require))
 app.include_router(dispatch_router(Dispatch.from_env(store, github.allowed), auth.require))
-app.include_router(planning_router(Planning.from_env(store.path.parent / 'planning.sqlite3', PROJECTS), auth.require))
+reviews = Reviews(store.path.parent / 'reviews.sqlite3', github.allowed)
+app.include_router(planning_router(Planning.from_env(store.path.parent / 'planning.sqlite3', PROJECTS), auth.require, reviews))
+app.include_router(review_router(reviews, auth.require))
 
 
 @app.middleware("http")

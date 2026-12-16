@@ -22,3 +22,5 @@ header,footer{padding:1.2rem max(5vw,1rem);border-bottom:1px solid var(--line);d
 #planning-payload,#planning-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;border:1px solid var(--line);padding:12px}#planning-confirm{width:auto}#planning-history{overflow-wrap:anywhere}
 
 .review-finding{border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0;overflow-wrap:anywhere}.review-finding pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+
+#review-list textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:.6rem;font:inherit;width:100%}#review-list details{margin:.5rem 0;padding:.5rem;border:1px solid var(--line)}#planning-findings label{display:block;margin:.5rem 0}#planning-findings button{margin:.2rem .4rem .2rem 0}

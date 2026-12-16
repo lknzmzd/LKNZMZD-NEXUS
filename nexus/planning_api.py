@@ -21,7 +21,7 @@ def operation(fn):
         raise HTTPException(503,"Planning storage unavailable") from None
 
 
-def planning_router(planning,require):
+def planning_router(planning,require,reviews=None):
     router=APIRouter(prefix="/api/planning")
 
     async def context(data):
@@ -67,6 +67,9 @@ def planning_router(planning,require):
         payload=await run_in_threadpool(operation,lambda:planning.reserve(principal.actor,rid,data["repository"],data["question"],data["payload_hash"],bundle,data.get("mode")))
         # A cancelled request or process crash may leave an uncertain reservation. Never retry.
         outcome=await planning.provider.request(payload)
-        return await run_in_threadpool(operation,lambda:planning.finish(rid,outcome))
+        finished=await run_in_threadpool(operation,lambda:planning.finish(rid,outcome))
+        if reviews is not None:
+            finished['review_receipts']=reviews.receipts(principal.actor,payload,finished)
+        return finished
 
     return router
