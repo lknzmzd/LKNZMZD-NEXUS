@@ -85,6 +85,21 @@ def usage_from(data):
     return None
 
 
+def strict_object(pairs):
+    obj={}
+    for key,value in pairs:
+        if key in obj:
+            raise ValueError('duplicate_json_key')
+        obj[key]=value
+    return obj
+
+
+def strict_json(raw):
+    def invalid_constant(value):
+        raise ValueError('nonfinite_json')
+    return json.loads(raw,object_pairs_hook=strict_object,parse_constant=invalid_constant)
+
+
 def parse_response(data,payload=None):
     if not isinstance(data,dict):
         return {"status":"rejected","error":"invalid_provider_response","usage":None}
@@ -113,7 +128,7 @@ def parse_response(data,payload=None):
                 texts.append(part["text"])
         if len(texts)!=1 or not isinstance(texts[0],str) or len(texts[0])>12000:
             raise ValueError()
-        result=json.loads(texts[0])
+        result=strict_json(texts[0])
         if payload and payload["text"]["format"]["name"]==CRITIQUE_NAME:
             try:
                 result=validate_critique(result,payload,SECRET_PATTERN)
@@ -156,7 +171,8 @@ class Provider:
                             "Content-Type":"application/json","Accept":"application/json",
                             "Accept-Encoding":"identity"},content=canonical(payload).encode("ascii")) as response:
                         if response.status_code!=200:
-                            return {"status":"rejected","error":"provider_http_error","usage":None}
+                            category={400:"request_invalid",401:"authentication",403:"access_denied",404:"model_or_endpoint_unavailable",429:"rate_or_quota"}.get(response.status_code,"provider_error")
+                            return {"status":"rejected","error":"provider_http_error","usage":None,"provider_category":category,"http_status":response.status_code}
                         if response.headers.get("content-encoding","identity").lower()!="identity":
                             return {"status":"rejected","error":"unexpected_content_encoding","usage":None}
                         raw=bytearray()
@@ -164,7 +180,7 @@ class Provider:
                             if len(raw)+len(chunk)>MAX_RESPONSE_BYTES:
                                 return {"status":"rejected","error":"response_too_large","usage":None}
                             raw.extend(chunk)
-                        return parse_response(json.loads(raw),payload)
+                        return parse_response(strict_json(raw),payload)
         except (TimeoutError,httpx.HTTPError):
             return {"status":"uncertain","error":"provider_timeout_or_transport","usage":None}
         except (ValueError,UnicodeError,RecursionError):
