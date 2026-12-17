@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from nexus.planning import canonical,digest,SECRET_PATTERN
 from nexus.engineering_review import bounded_text
+from nexus.synthesis import comparison,validate_note,MAX_NOTES
 
 RECEIPT_SECONDS=600
 RETENTION_SECONDS=90*86400
@@ -115,7 +116,17 @@ class Reviews:
                     FOREIGN KEY(review_id,revision) REFERENCES revisions(review_id,revision) ON DELETE CASCADE
                 )""")
                 c.execute("PRAGMA user_version=2")
-            elif version!=2:
+                version=2
+            if version==2:
+                c.execute("""CREATE TABLE synthesis_notes (
+                    review_id TEXT NOT NULL, revision INTEGER NOT NULL, sequence INTEGER NOT NULL,
+                    actor TEXT NOT NULL, disposition TEXT NOT NULL, note TEXT NOT NULL,
+                    snapshot_hash TEXT NOT NULL, binding TEXT NOT NULL, created INTEGER NOT NULL,
+                    PRIMARY KEY(review_id,revision,sequence),
+                    FOREIGN KEY(review_id,revision) REFERENCES revisions(review_id,revision) ON DELETE CASCADE
+                )""")
+                c.execute("PRAGMA user_version=3")
+            elif version!=3:
                 raise ReviewError("unsupported_schema")
             now=int(self.clock())
             c.execute("DELETE FROM reviews WHERE expires<=?",(now,))
@@ -153,7 +164,46 @@ class Reviews:
             if digest(entry["result"])!=entry["result_hash"]:
                 raise ReviewError("record_integrity_mismatch")
             critiques.append(entry)
-        return {**dict(row),"revisions":versions,"critiques":critiques,"execution_authorized":False}
+        comparisons=[]
+        try:
+            for v in versions:
+                result=comparison(row,v,critiques)
+                notes=[]
+                for n in c.execute("SELECT * FROM synthesis_notes WHERE review_id=? AND revision=? ORDER BY sequence",(row["id"],v["revision"])):
+                    entry=dict(n)
+                    entry["binding"]=json.loads(entry["binding"])
+                    if digest(entry["binding"])!=entry["snapshot_hash"] or entry["binding"]["review_id"]!=row["id"] or entry["binding"]["revision"]!=v["revision"] or entry["binding"]["record_hash"]!=v["record_hash"]:
+                        raise ValueError("note_binding_mismatch")
+                    entry["current_snapshot"]=entry["snapshot_hash"]==result["snapshot_hash"]
+                    notes.append(entry)
+                comparisons.append({**result,"notes":notes,"note_sequence":len(notes)})
+        except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError):
+            raise ReviewError("record_integrity_mismatch") from None
+        return {**dict(row),"revisions":versions,"critiques":critiques,"comparisons":comparisons,"execution_authorized":False}
+
+    def add_synthesis_note(self,rid,actor,role,revision,snapshot_hash,expected_sequence,disposition,note):
+        if role not in ("operator","reviewer","admin"):
+            raise ReviewError("permission_denied")
+        try:
+            validate_note(disposition,note)
+        except (ValueError,TypeError,UnicodeError):
+            raise ReviewError("invalid_note") from None
+        if type(revision) is not int or type(expected_sequence) is not int:
+            raise ReviewError("revision_conflict")
+        with self.transaction() as c:
+            row=self.get_row(c,rid,actor,role)
+            if row["revision"]!=revision or row["state"]!="pending":
+                raise ReviewError("revision_conflict")
+            view=self.view(c,row)
+            current=view["comparisons"][-1]
+            if current["snapshot_hash"]!=snapshot_hash or current["note_sequence"]!=expected_sequence:
+                raise ReviewError("synthesis_conflict")
+            if expected_sequence>=MAX_NOTES:
+                raise ReviewError("review_capacity")
+            c.execute("INSERT INTO synthesis_notes VALUES(?,?,?,?,?,?,?,?,?)",
+                      (rid,revision,expected_sequence+1,actor,disposition,note,snapshot_hash,
+                       canonical(current["binding"]),int(self.clock())))
+            return self.view(c,row)
 
     def list(self,actor,role):
         with self.transaction() as c:

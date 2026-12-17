@@ -15,7 +15,7 @@ def operation(fn):
     except ReviewError as exc:
         status={"not_found":404,"permission_denied":403,"self_review_denied":403,
                 "receipt_expired":409,"receipt_consumed":409,"revision_conflict":409,
-                "revision_limit":409,"record_integrity_mismatch":409,"review_capacity":409,
+                "synthesis_conflict":409,"revision_limit":409,"record_integrity_mismatch":409,"review_capacity":409,
                 "unsupported_schema":503,"critique_disabled":503,"critique_budget":429,"preview_limit":429,"critique_in_progress":409}.get(str(exc),422)
         raise HTTPException(status,str(exc)) from None
     except (sqlite3.Error,OSError):
@@ -59,6 +59,19 @@ def review_router(reviews,require):
             raise HTTPException(400,"Invalid decision")
         return await run_in_threadpool(operation,lambda:reviews.decide(str(rid),principal.actor,principal.role,
                     data["revision"],data["record_hash"],data["decision"],data["note"]))
+
+    @router.post("/{rid}/synthesis",dependencies=[Depends(protect_write)])
+    async def synthesis(rid:UUID,request:Request,principal:Principal=Depends(require)):
+        access(principal)
+        data=await bounded_json(request,8192)
+        if (set(data)!={"revision","snapshot_hash","expected_sequence","disposition","note","confirm_retention"}
+            or type(data["revision"]) is not int or type(data["expected_sequence"]) is not int
+            or not isinstance(data["snapshot_hash"],str) or not HEX.fullmatch(data["snapshot_hash"])
+            or not isinstance(data["disposition"],str) or not isinstance(data["note"],str)
+            or data["confirm_retention"] is not True):
+            raise HTTPException(400,"Invalid synthesis note or missing consent")
+        return await run_in_threadpool(operation,lambda:reviews.add_synthesis_note(str(rid),principal.actor,principal.role,
+                    data["revision"],data["snapshot_hash"],data["expected_sequence"],data["disposition"],data["note"]))
 
     @router.post("/{rid}/delete",dependencies=[Depends(protect_write)])
     async def delete(rid:UUID,request:Request,principal:Principal=Depends(require)):
