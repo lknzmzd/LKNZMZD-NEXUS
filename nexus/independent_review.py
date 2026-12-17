@@ -126,10 +126,28 @@ class Reviews:
                     FOREIGN KEY(review_id,revision) REFERENCES revisions(review_id,revision) ON DELETE CASCADE
                 )""")
                 c.execute("PRAGMA user_version=3")
-            elif version!=3:
+                version=3
+            if version==3:
+                c.execute("""CREATE TABLE project_memory (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, repository TEXT NOT NULL,
+                    kind TEXT NOT NULL CHECK(kind IN ('human_note','review_reference')),
+                    title TEXT, body TEXT, source TEXT,
+                    review_id TEXT, revision INTEGER, record_hash TEXT,
+                    content_hash TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
+                    verifier TEXT, verification TEXT, verified_at INTEGER,
+                    UNIQUE(owner,content_hash),
+                    FOREIGN KEY(review_id,revision) REFERENCES revisions(review_id,revision) ON DELETE CASCADE,
+                    CHECK((kind='human_note' AND title IS NOT NULL AND body IS NOT NULL AND source IS NOT NULL
+                           AND review_id IS NULL AND revision IS NULL AND record_hash IS NULL)
+                          OR (kind='review_reference' AND title IS NULL AND body IS NULL AND source IS NULL
+                           AND review_id IS NOT NULL AND revision IS NOT NULL AND record_hash IS NOT NULL))
+                )""")
+                c.execute("PRAGMA user_version=4")
+            elif version!=4:
                 raise ReviewError("unsupported_schema")
             now=int(self.clock())
             c.execute("DELETE FROM reviews WHERE expires<=?",(now,))
+            c.execute("DELETE FROM project_memory WHERE expires<=?",(now,))
             c.execute("DELETE FROM used_receipts WHERE expires<=?",(now,))
             c.execute("DELETE FROM critique_attempts WHERE created<=? AND (attempted IS NULL OR attempted<=?)",(now-RETENTION_SECONDS,now-RETENTION_SECONDS))
             yield c

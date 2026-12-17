@@ -136,6 +136,7 @@ def test_expiry_and_schema_migration(tmp_path):
     row=submit(c,receipt(c)).json()
     # Reconstruct the v2 schema with an existing retained revision.
     with k.reviews.transaction() as db:
+        db.execute("DROP TABLE project_memory")
         db.execute("DROP TABLE synthesis_notes")
         db.execute("PRAGMA user_version=2")
     reopened=Reviews(k.reviews.path,{REPO},clock=lambda:now[0])
@@ -145,7 +146,7 @@ def test_expiry_and_schema_migration(tmp_path):
     now[0]+=RETENTION_SECONDS
     assert c.get("/api/reviews",headers=headers()).json()["items"]==[]
     with reopened.transaction() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0]==3
+        assert db.execute("PRAGMA user_version").fetchone()[0]==4
         assert db.execute("SELECT COUNT(*) FROM synthesis_notes").fetchone()[0]==0
 
 

@@ -15,7 +15,7 @@ client = TestClient(app, base_url="http://127.0.0.1:8000")
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.6.3"}
+    assert response.json() == {"status": "ok", "service": "nexus", "version": "0.7.0"}
 
 
 def test_registry():
@@ -32,7 +32,7 @@ def test_dashboard():
     response = client.get("/")
     assert response.status_code == 200
     assert "LKNZMZD NEXUS" in response.text
-    for path in ("/static/style.css", "/static/dashboard.js", "/static/monitor.js", "/static/tasks.js", "/static/auth.js", "/static/planning.js", "/static/reviews.js"):
+    for path in ("/static/style.css", "/static/dashboard.js", "/static/monitor.js", "/static/tasks.js", "/static/auth.js", "/static/planning.js", "/static/reviews.js", "/static/memory.js"):
         assert client.get(path).status_code == 200
 
 

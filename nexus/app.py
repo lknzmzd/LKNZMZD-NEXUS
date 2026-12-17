@@ -20,6 +20,8 @@ from nexus.independent_review import Reviews
 from nexus.independent_review_api import review_router
 from nexus.critique import Critiques
 from nexus.critique_api import router_for
+from nexus.project_memory import Memory
+from nexus.memory_api import router_for as memory_router
 
 ROOT = Path(__file__).resolve().parent
 PROJECTS = json.loads((ROOT / "projects.json").read_text(encoding="utf-8"))
@@ -39,6 +41,7 @@ planning = Planning.from_env(store.path.parent / 'planning.sqlite3', PROJECTS)
 app.include_router(planning_router(planning, auth.require, reviews))
 app.include_router(router_for(Critiques(reviews, planning.provider if os.getenv('NEXUS_AI_CRITIQUE')=='1' else None),auth.require))
 app.include_router(review_router(reviews, auth.require))
+app.include_router(memory_router(Memory(reviews), auth.require))
 
 
 @app.middleware("http")
