@@ -116,6 +116,20 @@ def test_review_browser_workflow(tmp_path,monkeypatch):
             review.get_by_role("button",name="Retain critique").click()
             expect(review.get_by_text("Retained critique · revision 1",exact=False)).to_be_visible()
             assert reviewer.request.get(url+"/api/reviews").json()["items"][0]["state"]=="pending"
+            synthesis=review.locator("section.synthesis")
+            expect(synthesis).to_contain_text("No explicit disagreement reported")
+            expect(synthesis).to_contain_text("Actual test files are unavailable.")
+            expect(synthesis).to_contain_text("The note mentions testing.")
+            save=synthesis.get_by_role("button",name="Save synthesis note")
+            expect(save).to_be_disabled()
+            synthesis.get_by_role("textbox",name="Synthesis note").fill("Inspect test files <b>before deciding</b>.")
+            synthesis.get_by_role("checkbox").check()
+            save.click()
+            expect(synthesis).to_contain_text("Inspect test files <b>before deciding</b>.")
+            assert synthesis.locator("b").count()==0
+            saved=reviewer.request.get(url+"/api/reviews").json()["items"][0]
+            assert saved["state"]=="pending" and saved["comparisons"][0]["notes"][0]["actor"]=="user:reviewer"
+            assert len(calls)==2
             review.get_by_role("textbox",name="Review reasoning").fill("Need more test evidence.")
             review.get_by_role("button",name="Reject finding").click()
             expect(review).to_contain_text("rejected")

@@ -65,6 +65,59 @@
     box.append(node("p",settings.attempts_remaining+" / "+settings.limit+" critique attempts remaining when refreshed."),start,preview,sendLabel,send,result,retainLabel,retain,message);
     return box;
   }
+  function synthesisBox(row){
+    const box=document.createElement("section");box.className="review-finding synthesis";
+    box.append(node("h4","Engineering synthesis"),node("p","Deterministic comparison of retained advice. No consensus or verified diagnosis is inferred."));
+    for(const c of row.comparisons||[]){
+      const details=document.createElement("details");details.open=c.binding.revision===row.revision;
+      const label={no_retained_critique:"No retained critique",disagreement_present:"Explicit disagreements present",no_explicit_disagreement:"No explicit disagreement reported"}[c.state];
+      details.append(node("summary","Revision "+c.binding.revision+" · "+label),
+        node("p","Analyst: "+c.analyst_model+" · "+c.hypothesis),
+        node("p","Proposal: "+c.proposal),
+        node("p","Scope: "+c.scope.repository+" @ "+c.scope.commit),
+        node("p","Snapshot SHA-256: "+c.snapshot_hash));
+      for(const kind of ["agreements","disagreements"]){
+        details.append(node("h5",kind==="agreements"?"Reported agreements":"Reported disagreements"));
+        const points=c.points.filter(p=>p.kind===kind);
+        if(!points.length)details.append(node("p","None reported; not a correctness signal."));
+        for(const p of points)details.append(node("p",p.actor+" · "+p.model+" · "+p.critique_id+" · "+p.reason+" ("+p.reference.path+":"+p.reference.start_line+"–"+p.reference.end_line+")"));
+      }
+      for(const [name,items] of [["Unknowns and missing evidence",c.unknowns],["Proposed verification",c.verification]]){
+        details.append(node("h5",name));
+        for(const p of items)details.append(node("p",(p.source||p.actor+" · "+p.critique_id)+": "+p.text));
+      }
+      details.append(node("h5","Human resolution notes"));
+      for(const n of c.notes){
+        details.append(node("p","#"+n.sequence+" · "+n.actor+" · "+n.disposition+" · "+(n.current_snapshot?"current evidence set":"earlier evidence set")+" · "+new Date(n.created*1000).toLocaleString()),
+          node("p",n.note),node("p","Bound snapshot: "+n.snapshot_hash));
+      }
+      if(row.state==="pending"&&c.binding.revision===row.revision){
+        const select=document.createElement("select");select.setAttribute("aria-label","Synthesis disposition");
+        for(const [v,t] of [["investigate","Investigate further"],["defer","Defer"],["propose_followup","Propose follow-up work"]]){
+          const opt=node("option",t);opt.value=v;select.append(opt);
+        }
+        const note=document.createElement("textarea");note.maxLength=800;note.setAttribute("aria-label","Synthesis note");note.placeholder="Non-sensitive human reasoning; not an approval";
+        const consent=document.createElement("input");consent.type="checkbox";
+        const label=document.createElement("label");label.append(consent,document.createTextNode(" Retain this non-sensitive note with the review."));
+        const save=node("button","Save synthesis note");save.type="button";save.disabled=true;
+        const feedback=node("p","");
+        let busy=false;
+        const update=()=>{save.disabled=busy||!consent.checked||!note.value.trim();};
+        note.addEventListener("input",update);consent.addEventListener("change",update);
+        save.addEventListener("click",async()=>{
+          if(busy||!consent.checked||!note.value.trim())return;
+          busy=true;update();
+          try{
+            await api("/api/reviews/"+row.id+"/synthesis",{revision:row.revision,snapshot_hash:c.snapshot_hash,expected_sequence:c.note_sequence,disposition:select.value,note:note.value.trim(),confirm_retention:true});
+            await refresh();
+          }catch(e){feedback.textContent=e.message+" · Refresh and review the current evidence before retrying.";}finally{busy=false;update();}
+        });
+        details.append(select,note,label,save,feedback);
+      }
+      box.append(details);
+    }
+    return box;
+  }
   let generation=0;
   async function refresh(){
     const ticket=++generation;
@@ -93,7 +146,7 @@
           if(v.decision)history.append(node("p","Decision: "+v.decision+" · "+v.reviewer+" · "+v.note));
           card.append(history);
         }
-        card.append(critiqueBox(row,settings));
+        card.append(critiqueBox(row,settings),synthesisBox(row));
         const controls=document.createElement("div");controls.className="task-actions";
         let busy=false;
         async function act(path,body){
