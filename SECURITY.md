@@ -29,3 +29,5 @@ The standalone sandbox prototype is for a trusted disposable Linux worker or hos
  v0.6.1 AI critique is separately opt-in, read-only and bound to the exact pending review revision; same-model agreement is not independent proof. No automatic decision or execution.
 
  v0.6.3 synthesis uses only retained local records and explicit human notes. No provider calls, inferred consensus, task mutation or execution permission. Snapshot hashes are consistency checks, not independent signatures.
+
+ v0.7.0 memory is explicitly curated and local. AI references remain unverified, link to exact review revisions and cascade on source deletion. Separate-account verification records are human attestations, not automated fact checks. No implicit AI retrieval or provider transfer.

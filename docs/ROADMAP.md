@@ -21,7 +21,7 @@
 | 0.6.1 | AI critique | Separate opt-in budget, exact retained revision and excerpt validation, explicit retention; correlated advice only |
 | 0.6.2 | Release reliability | Bounded termination re-observation, exact event diagnostics, CI dependency updates and provider smoke procedure |
 | 0.6.3 | Engineering synthesis | Deterministic retained-evidence comparison, revision-bound human notes and optimistic concurrency; no consensus or execution |
-| 0.7 | Project memory | Provenance, retention and deletion controls |
+| 0.7.0 | Project memory | Curated local observations and review references, separate-account verification records, bounded search, retention and cascade deletion |
 | 0.8 | Release management | Staging, manual production approval, rollback and recovery |
 | 0.9 | JARVIS integration | Scoped authentication and safe command interface |
 | 1.0 | Production acceptance | End-to-end tests, recovery, security assessment, monitoring |

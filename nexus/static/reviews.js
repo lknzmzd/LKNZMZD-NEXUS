@@ -152,7 +152,7 @@
         async function act(path,body){
           if(busy)return;
           busy=true;for(const b of controls.querySelectorAll("button"))b.disabled=true;
-          try{await api(path,body);await refresh();}
+          try{await api(path,body);await refresh();window.dispatchEvent(new Event("nexus-memory-changed"));}
           catch(e){status.textContent=e.message+" · Refresh before retrying.";busy=false;for(const b of controls.querySelectorAll("button"))b.disabled=false;}
         }
         if(row.state==="pending"&&row.owner!==window.nexusActor&&["reviewer","admin"].includes(window.nexusRole)){
@@ -165,6 +165,18 @@
             controls.append(b);
           }
         }
+        const pin=node("button","Pin current finding to memory");pin.type="button";
+        pin.addEventListener("click",async()=>{
+          if(busy||!window.confirm("Retain a local reference to this exact public review revision? It remains an unverified AI hypothesis and expires with the review."))return;
+          busy=true;pin.disabled=true;
+          try{
+            await api("/api/memory/pin",{review_id:row.id,revision:row.revision,record_hash:row.revisions.at(-1).record_hash,confirm_retention:true});
+            status.textContent="Review reference pinned to memory.";
+            window.dispatchEvent(new Event("nexus-memory-changed"));
+          }catch(e){status.textContent=e.message+" · Refresh before retrying.";}
+          finally{busy=false;pin.disabled=false;}
+        });
+        controls.append(pin);
         if(row.owner===window.nexusActor||window.nexusRole==="admin"){
           const b=node("button","Delete review and history");b.type="button";
           b.addEventListener("click",()=>{if(window.confirm("Delete retained review and all revisions?"))act("/api/reviews/"+row.id+"/delete",{confirm:true});});controls.append(b);
